@@ -15,6 +15,24 @@
     ============================================================
   -->
   <div ref="root" class="mag">
+    <!-- ============ 书封面（合上状态）：点击翻开 ============ -->
+    <Transition name="book-cover">
+      <section v-if="!bookOpened" key="cover" class="book-cover" aria-label="打开影评洞察">
+        <div class="book-cover__scene" @click="openBook">
+          <div class="book-cover__object" :class="{ 'is-opening': bookOpening }">
+            <div class="book-cover__face book-cover__face--front">
+              <span class="book-cover__kicker">MOVIE BOX · DATA REVIEW</span>
+              <h1 class="book-cover__title">电影盒子<br /><em>数据年鉴</em></h1>
+              <p class="book-cover__sub">影评 · 票房 · 口碑 · 流向</p>
+              <span class="book-cover__hint">点击翻开</span>
+            </div>
+            <div class="book-cover__face book-cover__face--spine" />
+            <div class="book-cover__face book-cover__face--back" />
+          </div>
+        </div>
+      </section>
+    </Transition>
+
     <!-- ============ 报头：常驻 ============ -->
     <header class="mag__masthead">
       <div class="mag__brand">
@@ -94,6 +112,12 @@
                   </button>
                 </div>
               </div>
+
+              <!-- 左页页脚页码（书的左页 = 偶数页） -->
+              <footer class="mag-page-footer mag-page-footer--left">
+                <span>电影盒子 · 数据年鉴</span>
+                <b>02</b>
+              </footer>
             </div>
 
             <!-- ========== 右页：数据一览 ========== -->
@@ -191,6 +215,12 @@
                   :style="m.poster_url ? { backgroundImage: `url(/api/v1/img?url=${encodeURIComponent(m.poster_url)})` } : {}"
                 />
               </div>
+
+              <!-- 右页页脚页码（书的右页 = 奇数页） -->
+              <footer class="mag-page-footer mag-page-footer--right">
+                <span>{{ movieTotal.toLocaleString() }} 部影片 · {{ reviewTotal.toLocaleString() }} 条影评</span>
+                <b>03</b>
+              </footer>
             </div>
           </div>
         </section>
@@ -233,6 +263,24 @@
             :douban="douban" :correlations="correlations"
             :movie-total="movieTotal" :review-total="reviewTotal"
           />
+          <DirectorRoom
+            v-else-if="current === 'director'"
+            :movies="movies" :sentiment="sentiment"
+            :movie-total="movieTotal" :review-total="reviewTotal"
+          />
+          <RegionsRoom
+            v-else-if="current === 'regions'"
+            :regions="regions" :divergence="douban?.rating_divergence || []" :trends="trends"
+            :movie-total="movieTotal" :review-total="reviewTotal"
+          />
+          <RoiRoom
+            v-else-if="current === 'roi'"
+            :correlations="correlations" :years="boxOffice?.years || []" :total-revenue="totalRevenue"
+          />
+          <NowplayingRoom
+            v-else-if="current === 'nowplaying'"
+            :douban="douban" :divergence="douban?.rating_divergence || []"
+          />
         </article>
       </Transition>
     </main>
@@ -260,6 +308,10 @@ import BoxOfficeStage from '../components/screen/BoxOfficeStage.vue'
 import RankRoom from '../components/screen/RankRoom.vue'
 import FlowRoom from '../components/screen/FlowRoom.vue'
 import DivergeRoom from '../components/screen/DivergeRoom.vue'
+import DirectorRoom from '../components/screen/DirectorRoom.vue'
+import RegionsRoom from '../components/screen/RegionsRoom.vue'
+import RoiRoom from '../components/screen/RoiRoom.vue'
+import NowplayingRoom from '../components/screen/NowplayingRoom.vue'
 import MiniBar from '../components/screen/MiniCharts/MiniBar.vue'
 import MiniLine from '../components/screen/MiniCharts/MiniLine.vue'
 import MiniDonut from '../components/screen/MiniCharts/MiniDonut.vue'
@@ -267,6 +319,18 @@ import MiniRank from '../components/screen/MiniCharts/MiniRank.vue'
 
 const root = ref(null)
 const scrollBox = ref(null)
+
+/* ---------- 书封面状态：合上 → 翻开（一次性动画） ---------- */
+const bookOpened = ref(false)
+const bookOpening = ref(false)
+function openBook() {
+  if (bookOpening.value) return
+  bookOpening.value = true
+  setTimeout(() => {
+    bookOpened.value = true
+    bookOpening.value = false
+  }, 850)
+}
 
 /* ---------- 真实数据 ---------- */
 const movies = ref([])
@@ -368,16 +432,20 @@ const explore = [
   { key: 'rank', label: '类型口碑', sub: 'Genre Rating', icon: '★' },
   { key: 'flow', label: '年代流向', sub: 'Era Flow', icon: '🌊' },
   { key: 'diverge', label: '平台分歧', sub: 'Score Gap', icon: '⚖' },
-  { key: 'rank', label: '导演榜', sub: 'Directors', icon: '🎥' },
-  { key: 'flow', label: '地区市场', sub: 'Regions', icon: '🌍' },
-  { key: 'box', label: '投资回报', sub: 'ROI', icon: '📈' },
-  { key: 'diverge', label: '回报分位', sub: 'Quartiles', icon: '📊' },
+  { key: 'director', label: '导演榜', sub: 'Directors', icon: '🎥' },
+  { key: 'regions', label: '地区市场', sub: 'Regions', icon: '🌍' },
+  { key: 'roi', label: '投资回报', sub: 'ROI', icon: '📈' },
+  { key: 'nowplaying', label: '豆瓣热映', sub: 'Now Showing', icon: '🍿' },
 ]
 const articles = computed(() => [
   { key: 'box', zh: '票房分析' },
   { key: 'rank', zh: '口碑排名' },
   { key: 'flow', zh: '年代流向' },
   { key: 'diverge', zh: '口碑分歧' },
+  { key: 'director', zh: '导演口碑' },
+  { key: 'regions', zh: '地区市场' },
+  { key: 'roi', zh: '投资回报' },
+  { key: 'nowplaying', zh: '豆瓣热映' },
 ])
 const current = ref(null)
 const currentArticle = computed(() => articles.value.find((a) => a.key === current.value))
@@ -433,7 +501,10 @@ onMounted(async () => {
   document.documentElement.classList.add('u-body-lock')
 
   const q = new URLSearchParams(location.search).get('article')
-  if (q && articles.value.some((a) => a.key === q)) current.value = q
+  if (q && articles.value.some((a) => a.key === q)) {
+    current.value = q
+    bookOpened.value = true // 深链直达：跳过封面翻开动画
+  }
 
   const pages = await Promise.all(
     [1, 2].map((page) =>
@@ -967,4 +1038,136 @@ onBeforeUnmount(() => {
   .cover-explore__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mag__totals { font-size: 10px; }
 }
+
+/* ============ 书封面：合上的精装书 ============ */
+.book-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(ellipse at 50% 30%, rgba(139, 115, 85, 0.18), transparent 60%),
+    linear-gradient(180deg, #E7DECB, #CFC3A8);
+}
+.book-cover__scene { perspective: 1600px; }
+.book-cover__object {
+  position: relative;
+  width: 340px;
+  height: 470px;
+  transform-style: preserve-3d;
+  transform: rotateY(0deg);
+  transition: transform 0.8s cubic-bezier(0.5, 0, 0.2, 1);
+  cursor: pointer;
+}
+.book-cover__object.is-opening { transform: rotateY(-160deg); }
+.book-cover__face { position: absolute; inset: 0; backface-visibility: hidden; }
+/* 封面正面：精装书皮，深棕 + 烫金 */
+.book-cover__face--front {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 36px 28px;
+  background:
+    linear-gradient(120deg, rgba(255, 244, 214, 0.06), transparent 40%),
+    linear-gradient(160deg, #4A3826, #33261A 70%);
+  border: 1px solid rgba(166, 124, 46, 0.5);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.3),
+    inset 0 0 60px rgba(0, 0, 0, 0.4),
+    0 24px 70px rgba(40, 28, 16, 0.5);
+  color: #E8D5A8;
+  text-align: center;
+  border-radius: 3px 10px 10px 3px;
+}
+.book-cover__face--front::before {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border: 1px solid rgba(166, 124, 46, 0.55);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.book-cover__kicker {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 9px;
+  letter-spacing: 0.34em;
+  color: rgba(196, 164, 96, 0.85);
+}
+.book-cover__title {
+  font-family: Georgia, 'Noto Serif SC', serif;
+  font-size: 44px;
+  line-height: 1.15;
+  font-weight: 700;
+  color: #E8D5A8;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+.book-cover__title em { font-style: normal; color: #C4A460; }
+.book-cover__sub {
+  font-family: 'Noto Serif SC', 'Songti SC', 'Microsoft YaHei', serif;
+  font-size: 13px;
+  letter-spacing: 0.22em;
+  color: rgba(232, 213, 168, 0.72);
+}
+.book-cover__hint {
+  margin-top: 22px;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: rgba(232, 213, 168, 0.55);
+  animation: book-hint-pulse 2.2s ease-in-out infinite;
+}
+@keyframes book-hint-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.95; }
+}
+/* 书脊（左缘）与封底 */
+.book-cover__face--spine {
+  width: 34px;
+  left: -17px;
+  transform: rotateY(90deg);
+  background: linear-gradient(180deg, #3A2C1E, #2A1F14);
+  border: 1px solid rgba(166, 124, 46, 0.35);
+}
+.book-cover__face--back {
+  transform: rotateY(180deg);
+  background: linear-gradient(160deg, #3A2C1E, #2A1F14);
+  border: 1px solid rgba(166, 124, 46, 0.35);
+  border-radius: 10px 3px 3px 10px;
+}
+/* 封面翻开后淡出卸载 */
+.book-cover-leave-active { transition: opacity 0.4s ease 0.35s; }
+.book-cover-leave-to { opacity: 0; }
+
+/* ============ 页脚页码（书的左右页） ============ */
+.mag-page-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 22px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(139, 107, 71, 0.25);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  color: rgba(125, 107, 82, 0.7);
+}
+.mag-page-footer b {
+  font-family: Georgia, serif;
+  font-size: 13px;
+  color: #8B4513;
+}
+.mag-page-footer--left b { order: -1; margin-right: 10px; }
+.mag-page-footer--right b { order: 1; margin-left: 10px; }
+
+/* ============ 纸张厚度：左右页外缘层叠纸边 ============ */
+.mag-page-left { box-shadow: inset -14px 0 18px -14px rgba(60, 40, 22, 0.28); }
+.mag-page-right { box-shadow: inset 14px 0 18px -14px rgba(60, 40, 22, 0.28); }
+
+/* ============ 翻页动画：纸张翻转感 ============ */
+.mag-page-enter-active { transition: opacity 0.34s ease 0.05s, transform 0.34s cubic-bezier(0.3, 0.7, 0.3, 1) 0.05s; }
+.mag-page-leave-active { transition: opacity 0.26s ease, transform 0.26s cubic-bezier(0.5, 0, 0.6, 1); }
+.mag-page-enter-from { opacity: 0; transform: perspective(1400px) rotateY(-9deg); transform-origin: left center; }
+.mag-page-leave-to { opacity: 0; transform: perspective(1400px) rotateY(9deg); transform-origin: right center; }
 </style>
