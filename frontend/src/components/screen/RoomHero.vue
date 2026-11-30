@@ -21,7 +21,7 @@
         <span class="rh__icon">{{ icon }}</span>
         <span class="rh__kicker-zh">{{ kicker }}</span>
         <span class="rh__kicker-rule" />
-        <span class="rh__kicker-no">EXHIBITION / 电影盒子 · 数据展厅</span>
+        <span class="rh__kicker-no">FEATURE / 电影盒子 · 影评洞察</span>
       </div>
       <h1 class="rh__title">{{ title }}</h1>
       <p class="rh__en">{{ en }}</p>
@@ -320,13 +320,13 @@ defineProps({
   .rh__spine { display: none; }
 }
 
-/* 入场：progressive blur reveal —— 从模糊到清晰，itomdev 招牌渐显 */
+/* 入场：2026-11-30 去掉 progressive blur（用户反馈太生硬），改克制的 8px 淡入 */
 .room-hero {
-  animation: rh-in 0.85s cubic-bezier(.16, .84, .44, 1) both;
+  animation: rh-in 0.5s cubic-bezier(.2, .8, .2, 1) both;
 }
 @keyframes rh-in {
-  from { opacity: 0; filter: blur(14px); transform: translateY(20px); }
-  to { opacity: 1; filter: blur(0); transform: none; }
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .room-hero { animation: none; }

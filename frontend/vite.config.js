@@ -9,13 +9,8 @@ export default defineConfig({
   // 那会批量删除 node_modules/.vite/deps_temp_* 而触发环境的删除守卫。
   optimizeDeps: {
     include: [
-      'three',
-      'postprocessing',
-      'camera-controls',
-      'maath/random',
       '@vueuse/motion',
       'echarts-wordcloud',
-      'gsap',
     ],
   },
   server: {

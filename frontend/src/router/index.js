@@ -92,16 +92,15 @@ const routes = [
     meta: { title: '项目说明' },
   },
   {
-    // 影评洞察 = 全屏数据分析大屏（用户 2026-10-19 明确：洞察页不要再做成
-    // 纵向长网页，数据分析大屏本身就是影评洞察页）。旧纵向长页已于 2026-10-20
-    // 清理，两个旧入口（/analytics、/insights）统一收敛到同一个全屏 HUD。
-    //
-    // 2026-10-19 二次调整：大屏不再是"裸奔"全屏（meta.bare 已废除）——
-    // 用户要求点击「影评洞察」就在站点内看到大屏、保留导航栏不跳转。
-    // 故只隐藏页脚（100vh 一屏到底，页脚会逼出滚动条），导航栏照常显示。
+    // 影评洞察 = 一本可以翻的杂志（2026-11-30 结构性改版）。
+    // 封面是目录跨页，点不同篇章翻到对应数据分析文章。
+    // 旧实现（走廊推门 + 3D 星系）已拆除：InsightHouse / house3d /
+    // GalaxyStage / GalaxyRoom 全部移除，不再是"展厅"空间。
+    // 深链 /screen?article=box|rank|flow|diverge 直达对应文章。
+    // 保留导航栏，只隐藏站点页脚（本页自带影评流页脚）。
     path: '/screen',
     name: 'screen',
-    component: () => import('../views/UniverseScreen.vue'),
+    component: () => import('../views/InsightMagazine.vue'),
     meta: { title: '影评洞察', hideFooter: true },
   },
   {

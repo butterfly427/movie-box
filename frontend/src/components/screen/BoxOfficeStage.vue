@@ -9,7 +9,7 @@
   整间房不再有左右两翼，区别于其他"左图右表"的展厅。
 -->
 <template>
-  <div ref="root" class="box-stage" v-sketch="{ sel:'.room-hero, .box-stage__cell, .box-stage__extras, .box-stage__deep, .bog__frame', stagger:0.035, maxDelay:1.1 }">
+  <div ref="root" class="box-stage">
     <RoomHero
       icon="🎬"
       kicker="Box Office"

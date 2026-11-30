@@ -10,7 +10,7 @@
     右半 = 分歧散点 + 豆瓣口碑 + 平台分歧榜
     ============================================================
     -->
-  <div ref="root" class="diverge-room" v-sketch="{ sel:'.room-hero, .float-card', stagger:0.07, maxDelay:0.9 }">
+  <div ref="root" class="diverge-room">
     <RoomHero
       icon="⚖️"
       kicker="Two Platforms, One Film"

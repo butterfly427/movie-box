@@ -1,14 +1,14 @@
 import { onBeforeUnmount, onMounted } from 'vue'
 
 /**
- * 滚动揭示（scroll-reveal）：给展厅里「首屏以下」的板块加进入视口时的
- * 错峰淡入上移动画，让可纵向滚动的长数据页有逐层展开的高级感。
+ * 滚动揭示（scroll-reveal）：给文章里「首屏以下」的板块加进入视口时的
+ * 8px 淡入上移，让长数据页有克制的逐层展开节奏。
  *
- * 2026-11-06：叠加 progressive blur（itomdev 招牌「从模糊到清晰」）。
- * 揭示动画结束后加 is-settled，把 CSS filter 归零 —— 否则 filter:blur(0)
- * 会长期制造 containing block，影响卡片内部 absolute 定位的浮层/图表。
+ * 2026-11-30 改版：去掉 progressive blur —— 用户反馈"动画太丑、太生硬"。
+ * 现只做 opacity + translateY(8px)，时长 .42s；is-settled 保留为兼容钩子
+ * （CSS 不再依赖它清 filter，但回归脚本会检查）。
  *
- * 用法：在展厅根节点挂 ref="root"，给目标板块 class="u-reveal"（可配 style="--d:.1s" 错峰），
+ * 用法：在文章根节点挂 ref="root"，给目标板块 class="u-reveal"（可配 style="--d:.1s" 错峰），
  *       然后 useReveal(root)。样式在 styles/universe.css 的 .u-reveal。
  *
  * 安全红线：
@@ -22,12 +22,12 @@ export function useReveal(rootRef) {
 
   const revealNow = (el) => {
     el.classList.add('is-in')
-    // 与 CSS transition 时长（.72s + 错峰 delay）对齐后清掉 filter
+    // 与 CSS transition 时长（.42s + 错峰 delay）对齐后打 settled 钩子
     const delay = parseFloat(getComputedStyle(el).getPropertyValue('--d')) || 0
     const t = setTimeout(() => {
       el.classList.add('is-settled')
       timers.delete(t)
-    }, (delay + 0.78) * 1000)
+    }, (delay + 0.48) * 1000)
     timers.add(t)
   }
 

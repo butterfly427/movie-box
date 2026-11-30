@@ -8,7 +8,7 @@
     手绘纸框 + 硬阴影，直接铺在暖白纸面上（不含左右两翼）。
     ============================================================
   -->
-  <div ref="root" class="rank-room" v-sketch="{ sel:'.room-hero, .float-card', stagger:0.07, maxDelay:0.9 }">
+  <div ref="root" class="rank-room">
     <RoomHero
       icon="📈"
       kicker="Word of Mouth"

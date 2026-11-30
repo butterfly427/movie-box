@@ -8,7 +8,7 @@
     像展览里的两块说明牌，不再塞进左右两翼。
     ============================================================
   -->
-  <div ref="root" class="flow-room" v-sketch="{ sel:'.room-hero, .float-card', stagger:0.07, maxDelay:0.9 }">
+  <div ref="root" class="flow-room">
     <RoomHero
       icon="🌊"
       kicker="Currents of Time"
