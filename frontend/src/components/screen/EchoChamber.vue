@@ -61,7 +61,7 @@
 // 左翼 · 跨文化回声廊
 //   · 极细半透明圆环（stroke-width 3）+ 分段留缝 + 描边动画
 //     —— 手法参照开源大屏项目 knight-L/sc-datav（分段留白 + 发光）
-//   · 中心数字用 countup.js 滚动
+//   · 中心数字用 RollingNumber（自写 rAF 缓动）滚动
 //   · 词典热词：真实归纳式词典 log-odds 分值，中文译名仅辅助阅读
 // ============================================================
 import { computed, onMounted, ref } from 'vue'

@@ -16,8 +16,6 @@ import '@fontsource/orbitron/400.css'
 import '@fontsource/orbitron/500.css'
 import '@fontsource/orbitron/700.css'
 import '@fontsource/orbitron/900.css'
-// 深空电影宇宙设计系统（仅洞察页 /analytics 使用 sp-space 作用域，不影响其余页面）
-import './styles/space.css'
 // 全屏 HUD 大屏（/screen）：100vh 不滚动 + 三区五块定位 + 玻璃拟态切角面板。
 // 全局引入是因为 /analytics 第 07 章的「进入大屏」入口卡也复用其中样式。
 import './styles/universe.css'

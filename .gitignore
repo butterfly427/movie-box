@@ -45,8 +45,6 @@ data_lake/interim/*
 !data_lake/interim/news.jsonl
 !data_lake/interim/douban_nowplaying.jsonl
 !data_lake/interim/tmdb_videos.jsonl
-# analysis 的 4 个 json 早已入库；逐条打分明细是 /insights 的数据源，一并放行
-!data_lake/analysis/reviews_scored.jsonl
 !data_lake/**/.gitkeep
 
 # ---------- 前端 ----------

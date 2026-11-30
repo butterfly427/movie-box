@@ -10,7 +10,6 @@ uvicorn[standard]>=0.32.0
 pydantic>=2.9.0
 pydantic-settings>=2.6.0
 httpx>=0.27.0
-orjson>=3.10.0
 
 # ---------- 用户认证（阶段 5 前功能补全）----------
 # bcrypt：密码哈希（自带随机盐 + 慢哈希）；PyJWT：登录令牌签发与校验
@@ -19,7 +18,6 @@ PyJWT>=2.8.0
 
 # ---------- 数据校验 / 命令行 ----------
 python-dotenv>=1.0.1
-rich>=13.9.0
 
 # ---------- Elasticsearch ----------
 elasticsearch>=8.15.0,<9.0.0
@@ -29,12 +27,9 @@ aiohttp>=3.10.0
 # ---------- 数据处理 ----------
 pandas>=2.2.0
 numpy>=1.26.0
-pyarrow>=17.0.0
-tqdm>=4.66.0
 
 # ---------- 采集（阶段 1 起逐步启用）----------
 kagglehub>=0.3.0
-SPARQLWrapper>=2.0.0
 
 # ---------- 中文 NLP（阶段 4）----------
 jieba>=0.42.1

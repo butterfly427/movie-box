@@ -24,7 +24,6 @@ from backend.schemas.search import (
     MovieHit,
     MovieSearchRequest,
     MovieSearchResponse,
-    ReviewHit,
     ReviewSearchRequest,
     ReviewSearchResponse,
     SuggestItem,

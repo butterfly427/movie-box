@@ -36,7 +36,6 @@ frontend/node_modules
 frontend/dist
 
 # 文档 / 测试 / 工具脚本 / 交付草稿（不进运行镜像）
-docs
 tests
 scripts
 .workbuddy

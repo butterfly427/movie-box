@@ -13,15 +13,9 @@ export default defineConfig({
       'postprocessing',
       'camera-controls',
       'maath/random',
-      'maath/easing',
-      'countup.js',
       '@vueuse/motion',
       'echarts-wordcloud',
       'gsap',
-      // gsap 子路径也要显式声明：否则 dev 期首次访问到首页时 Vite 才"发现"它，
-      // 触发运行时重优化 + 清理 deps_temp，被环境删除守卫拦下导致 dev server 崩。
-      'gsap/ScrollTrigger',
-      'globe.gl',
     ],
   },
   server: {
