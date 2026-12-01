@@ -11,6 +11,7 @@ import { computed, inject, watch } from 'vue'
 import { useChart, U } from '../../screen/useChart'
 
 const data = inject('mag-data')
+const ui = inject('mag-ui')
 
 const model = computed(() => {
   const decades = data.matrix?.decades || []
@@ -82,7 +83,13 @@ const option = computed(() => {
     },
     series: [{
       type: 'heatmap',
-      data: cells,
+      // 点左页年代柱后聚焦该列；其余列淡出，仍由 ECharts 自己渲染
+      data: cells.map((c) => ({
+        value: c,
+        itemStyle: {
+          opacity: ui?.decade == null || decades[c[0]] === ui.decade ? 1 : 0.24,
+        },
+      })),
       label: {
         show: true,
         fontSize: 9,
@@ -95,7 +102,15 @@ const option = computed(() => {
   }
 })
 
-const { el, set } = useChart(() => option.value)
+const { el, set } = useChart(() => option.value, {
+  onUpdate(chart) {
+    chart.on('click', (p) => {
+      if (!ui || !Array.isArray(p.value)) return
+      const decade = model.value.decades[p.value[0]]
+      if (decade != null) ui.decade = ui.decade === decade ? null : decade
+    })
+  },
+})
 watch(option, (o) => set(o))
 </script>
 

@@ -60,11 +60,17 @@ fs.mkdirSync(OUT, { recursive: true })
   await sleep(3500)
   await page.screenshot({ path: path.join(OUT, '22-deeplink-roi.png') })
 
-  const state = await page.evaluate(() => ({
-    pages: document.querySelectorAll('.stf__item').length,
-    dots: document.querySelectorAll('.book__dot').length,
-    title: document.title,
-  }))
+  const state = await page.evaluate(() => {
+    const host = document.querySelector('.flip-host')?.getBoundingClientRect()
+    return {
+      pages: document.querySelectorAll('.stf__item').length,
+      dots: document.querySelectorAll('.book__dot').length,
+      spines: document.querySelectorAll('.book__spine').length,
+      hostBottom: host ? Math.round(host.bottom) : null,
+      viewportHeight: window.innerHeight,
+      title: document.title,
+    }
+  })
   console.log('STATE', JSON.stringify(state))
   console.log('ERRORS', JSON.stringify(errors.slice(0, 20), null, 1))
   await browser.close()

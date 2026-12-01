@@ -74,6 +74,8 @@
               @jump="jumpTo"
             />
           </div>
+          <!-- 书脊分界：只做视觉层，pointer-events:none 不挡书角拖拽与图表点击 -->
+          <span class="book__spine" aria-hidden="true" />
         </div>
       </div>
 
@@ -263,9 +265,10 @@ const activeDot = computed(() => flips.value)
 /* ---------- 缩放：基准 1440×920，整体等比缩放适配窗口 ---------- */
 const scale = ref(1)
 function fitScale() {
-  const w = (window.innerWidth - 120) / 1440
-  const h = (window.innerHeight - 176) / 920
-  scale.value = Math.max(0.4, Math.min(1, w, h))
+  // 全局导航 60 + 报头 46 + 影评流 34；书页按剩余高度撑满但不裁切
+  const w = (window.innerWidth - 48) / 1440
+  const h = (window.innerHeight - 140) / 920
+  scale.value = Math.max(0.42, Math.min(1.12, w, h))
 }
 
 /* ---------- 键盘 ---------- */
@@ -282,7 +285,7 @@ const data = reactive({
 })
 /* 篇章页间联动状态（选中项跨页共享） */
 const ui = reactive({
-  boxYear: null, boxPick: null, genre: null,
+  boxYear: null, boxPick: null, genre: null, decade: null,
   gapPick: null, director: null, region: null, voicePick: null,
 })
 provide('mag-ui', ui)
@@ -389,7 +392,8 @@ onBeforeUnmount(() => {
 /* ============ 书壳 ============ */
 .book {
   position: relative;
-  height: 100vh;
+  /* 导航栏常驻，.app-main 已经是扣除 60px 导航后的一屏；不能再用 100vh 叠加 */
+  height: 100%;
   display: flex;
   flex-direction: column;
   background:
@@ -404,8 +408,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  height: 56px;
-  padding: 0 40px;
+  height: 46px;
+  padding: 0 28px;
   background: #2E2419;
   color: #F5EAD4;
   z-index: 6;
@@ -459,6 +463,34 @@ onBeforeUnmount(() => {
 .flip-page.--right {
   border-radius: 0 4px 4px 0;
   box-shadow: inset 14px 0 22px -16px rgba(60, 40, 22, 0.32);
+}
+
+/* 中心书脊：跨越静态页与翻页动画，始终给出明确的左右分界 */
+.book__spine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 26px;
+  transform: translateX(-50%);
+  z-index: 40;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg,
+      rgba(63, 43, 25, 0) 0%,
+      rgba(63, 43, 25, 0.12) 28%,
+      rgba(63, 43, 25, 0.2) 50%,
+      rgba(63, 43, 25, 0.12) 72%,
+      rgba(63, 43, 25, 0) 100%);
+}
+.book__spine::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: rgba(63, 43, 25, 0.28);
 }
 
 /* 悬浮翻页按钮 */
@@ -526,8 +558,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 18px;
-  height: 42px;
-  padding: 0 34px;
+  height: 34px;
+  padding: 0 28px;
   border-top: 1px solid rgba(107, 78, 46, 0.25);
   background: #2E2419;
   overflow: hidden;
