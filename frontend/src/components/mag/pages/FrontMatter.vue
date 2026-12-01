@@ -24,7 +24,7 @@
       <div class="fm__block">
         <p class="fm__block-head">怎么读这本书 <i>HOW TO READ</i></p>
         <ul class="fm__guide">
-          <li><b>点目录</b>直达任一章——书会连续翻页带你过去。</li>
+          <li><b>点目录</b>直达任一章——书会翻到对应跨页。</li>
           <li><b>悬停图表</b>查看具体影片、分数与年份，点榜单条目看档案。</li>
           <li><b>翻页</b>用左右箭头或书角；底部影评流恒速滚动，是真实原声。</li>
         </ul>

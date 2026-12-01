@@ -1,20 +1,19 @@
 <template>
   <!--
     ============================================================
-    影评洞察 · 一本可以翻的「数据年鉴」（2026-12-01 结构性重做）
+    影评洞察 · 一本可以翻的「数据年鉴」
     ------------------------------------------------------------
-    用户定调：整体像一本书一样翻页，翻到不同页 = 不同数据大屏；
-    不要页面跳转；像看杂志；高级；数据动态 + 真实交互；数字必须
-    来自爬虫数据的真实分析。
+    翻页壳改用开源库 StPageFlip（MIT, npm: page-flip）实现：软页
+    折角、动态内外阴影、拖拽/滑动翻页都由库负责，不再手写
+    rotateY sheet；业务内容与交互仍全部保留在本页内。
 
-    结构：18 个半页 / 9 张 sheet，全部页面都渲染在 sheet 正/背面 ——
-      页 1（扉页目录） = sheet0 正面；页 2/3（第 1 章 左/右）= sheet0 背面 /
-      sheet1 正面；…… 页 17（第 8 章右）= sheet8 正面；页 18（版权页）=
-      sheet8 背面。翻 k 次后的跨页 = (页 2k 左, 页 2k+1 右)，即第 k 章。
-      显隐完全交给 backface-visibility + rotateY，无需按页条件渲染。
+    结构：20 个单页交给 PageFlip 排成跨页 ——
+      页 0 卷首 / 页 1 扉页目录 / 页 2..17 八章左右页 /
+      页 18 版权页 / 页 19 空白衬页。
+      第 k 次翻页后的跨页 = (页 2k, 页 2k+1)，恰好是第 k 章。
 
-    翻页交互：目录点击连续翻页直达；左右书角卷曲点击；悬浮箭头；
-    键盘 ←/→；全部停留在本页内，无路由跳转。
+    翻页交互：库自带书角拖拽/滑动；悬浮箭头、键盘 ←/→、目录跳转
+    仍调用同一套 PageFlip 状态，深链 ?article=xxx 直达对应跨页。
     篇章页间联动（选年/选类型/选导演/选地区/选片）走 provide 的 ui。
     所有数字来自后端现算接口（sentiment/trends/matrix/box-office/
     douban/polarizing/regions/correlations/flows），不硬编码。
@@ -58,70 +57,29 @@
     <!-- ============ 书台 ============ -->
     <main class="book__stage">
       <div class="book__scaler" :style="{ transform: `scale(${scale})` }">
-        <div class="book__object" :class="{ 'is-ready': bookOpened, 'is-fastflip': fastFlip }">
-          <!-- 书底衬：左衬板放卷首页（翻页后被纸页自然盖住），右衬板纯内衬纸 -->
-          <div class="book__board book__board--left">
-            <FrontMatter v-if="bookOpened" />
-          </div>
-          <div class="book__board book__board--right" aria-hidden="true" />
-
-          <!-- 翻动层：9 张 sheet，正/背面 = 相邻两个页码 -->
+        <!-- PageFlip 会接管这个容器，把 20 个单页排成可读的跨页 -->
+        <div ref="flipHost" class="flip-host" :class="{ 'is-ready': bookOpened }">
           <div
-            v-for="i in SHEET_COUNT"
-            :key="'sheet' + (i - 1)"
-            class="sheet"
-            :class="{ 'is-flipped': isFlipped(i - 1), 'is-anim': animSheet === i - 1 }"
-            :style="{ zIndex: sheetZ(i - 1) }"
-            @transitionend.self="onFlipEnd"
+            v-for="(spec, i) in bookPages"
+            :key="'page-' + i"
+            :ref="(el) => setPageEl(el, i)"
+            class="flip-page"
           >
-            <div class="sheet__face sheet__face--front">
-              <component
-                :is="frontComp(i - 1)"
-                v-if="frontComp(i - 1)"
-                :chapter="frontChapter(i - 1)"
-                :data="data"
-                :page-no="2 * (i - 1) + 1"
-                @jump="jumpTo"
-              />
-            </div>
-            <div class="sheet__face sheet__face--back">
-              <component
-                :is="backComp(i - 1)"
-                v-if="backComp(i - 1)"
-                :chapter="backChapter(i - 1)"
-                :data="data"
-                :page-no="2 * (i - 1) + 2"
-                @jump="jumpTo"
-              />
-            </div>
-            <span class="sheet__shade sheet__shade--front" aria-hidden="true" />
-            <span class="sheet__shade sheet__shade--back" aria-hidden="true" />
+            <component
+              :is="specComp(spec)"
+              v-if="specComp(spec)"
+              :chapter="spec.chapter"
+              :data="data"
+              :page-no="spec.pageNo || 0"
+              @jump="jumpTo"
+            />
           </div>
-
-          <!-- 书脊阴影 -->
-          <span class="book__gutter" aria-hidden="true" />
-
-          <!-- 翻页书角 -->
-          <button
-            v-if="bookOpened && flips > 0 && !animBusy"
-            type="button"
-            class="book__curl book__curl--left"
-            aria-label="上一页"
-            @click="flipBack"
-          />
-          <button
-            v-if="bookOpened && flips < SHEET_COUNT && !animBusy"
-            type="button"
-            class="book__curl book__curl--right"
-            aria-label="下一页"
-            @click="flipNext"
-          />
         </div>
       </div>
 
       <!-- 悬浮翻页按钮 -->
-      <button type="button" class="book__nav book__nav--prev" :disabled="!bookOpened || flips === 0 || animBusy" aria-label="上一页" @click="flipBack">‹</button>
-      <button type="button" class="book__nav book__nav--next" :disabled="!bookOpened || flips === SHEET_COUNT || animBusy" aria-label="下一页" @click="flipNext">›</button>
+      <button type="button" class="book__nav book__nav--prev" :disabled="!bookOpened || flips === 0" aria-label="上一页" @click="flipBack">‹</button>
+      <button type="button" class="book__nav book__nav--next" :disabled="!bookOpened || flips === SPREAD_COUNT" aria-label="下一页" @click="flipNext">›</button>
 
       <!-- 进度点 -->
       <nav v-if="bookOpened" class="book__dots" aria-label="篇章进度">
@@ -156,6 +114,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
+import { PageFlip } from 'page-flip'
 import { api } from '../api'
 import RollingNumber from '../components/screen/RollingNumber.vue'
 import FrontPage from '../components/mag/pages/FrontPage.vue'
@@ -199,7 +158,8 @@ function pageSpec(pageNo) {
   return null
 }
 
-const SHEET_COUNT = 9
+const SPREAD_COUNT = 9          // 跨页数：卷首跨页 + 8 章 + 版权页
+const PAGE_COUNT = SPREAD_COUNT * 2 + 2 // 首尾各一张衬页，共 20 个单页
 
 /* ---------- 书开合 ---------- */
 const bookOpened = ref(false)
@@ -210,77 +170,93 @@ function openBook() {
   setTimeout(() => { bookOpened.value = true; bookOpening.value = false }, 850)
 }
 
-/* ---------- 翻页状态机 ---------- */
-const flips = ref(0)          // 已完成的翻转数 0..9
-const animSheet = ref(-1)     // 正在动画的 sheet
-const animTo = ref(0)         // 动画目标角度：-180 前翻 / 0 回翻
-const animBusy = computed(() => animSheet.value !== -1)
+/* ---------- PageFlip 翻页状态 ---------- */
+const flipHost = ref(null)
+const pageEls = []
+let pageFlip = null
+const flips = ref(0) // 已翻过的跨页数 0..9，左页下标 = flips * 2
 
-function isFlipped(i) {
-  if (i === animSheet.value) return animTo.value === -180
-  return i < flips.value
+function setPageEl(el, i) {
+  if (el) pageEls[i] = el
 }
-function sheetZ(i) {
-  if (i === animSheet.value) return 300
-  // 右叠（未翻）：sheet flips 在最上；左叠（已翻）：后翻的在上
-  return i < flips.value ? i + 1 : 2 * SHEET_COUNT - i
+
+/* 20 个单页：0 卷首 / 1 扉页 / 2..17 八章 / 18 版权页 / 19 空白衬页 */
+const bookPages = [
+  { kind: 'matter', pageNo: 0 },
+  { kind: 'front', pageNo: 1 },
+  ...Array.from({ length: 16 }, (_, i) => {
+    const spec = pageSpec(i + 2)
+    return spec ? { ...spec, pageNo: i + 2 } : { kind: 'blank', pageNo: 0 }
+  }),
+  { kind: 'colophon', pageNo: 18 },
+  { kind: 'blank', pageNo: 0 },
+]
+
+function initPageFlip(startPage = 0) {
+  if (!flipHost.value || pageFlip) return
+  const items = pageEls.filter(Boolean)
+  if (items.length !== PAGE_COUNT) return
+
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  pageFlip = new PageFlip(flipHost.value, {
+    width: 710,
+    height: 900,
+    size: 'fixed',
+    autoSize: false,
+    usePortrait: false,
+    showCover: false,
+    startPage,
+    drawShadow: true,
+    flippingTime: reduceMotion ? 1 : 820,
+    maxShadowOpacity: 0.72,
+    mobileScrollSupport: true,
+    clickEventForward: true,
+    useMouseEvents: true,
+    disableFlipByClick: true,
+    showPageCorners: true,
+    swipeDistance: 36,
+  })
+  pageFlip.on('flip', (e) => {
+    const idx = typeof e?.data === 'number' ? e.data : pageFlip.getCurrentPageIndex()
+    flips.value = Math.max(0, Math.min(SPREAD_COUNT, Math.floor(idx / 2)))
+  })
+  pageFlip.loadFromHTML(items)
+  flips.value = Math.floor(startPage / 2)
 }
-function onFlipEnd(e) {
-  if (e.propertyName !== 'transform') return
-  if (animSheet.value < 0) return
-  flips.value += animTo.value === -180 ? 1 : -1
-  animSheet.value = -1
+
+/* 库把「点整页翻页」关掉了以保护图表点击；程序化翻页时临时放行 */
+function animateFlip(action) {
+  if (!pageFlip) return
+  const setting = pageFlip.getSettings()
+  const old = setting.disableFlipByClick
+  setting.disableFlipByClick = false
+  action()
+  setting.disableFlipByClick = old
 }
-function flipNext() {
-  if (animBusy.value || flips.value >= SHEET_COUNT) return
-  animSheet.value = flips.value
-  animTo.value = -180
-}
-function flipBack() {
-  if (animBusy.value || flips.value <= 0) return
-  animSheet.value = flips.value - 1
-  animTo.value = 0
-}
-/* 目录/进度点直达：连续逐张翻，保留翻阅感；跨 3 页以上切快翻 */
-let jumpTimer = null
-const fastFlip = ref(false)
+function flipNext() { animateFlip(() => pageFlip.flipNext()) }
+function flipBack() { animateFlip(() => pageFlip.flipPrev()) }
 function jumpTo(target) {
-  const t = Math.max(0, Math.min(SHEET_COUNT, target))
-  if (animBusy.value || t === flips.value) return
-  clearInterval(jumpTimer)
-  fastFlip.value = Math.abs(t - flips.value) >= 3
-  jumpTimer = setInterval(() => {
-    if (animBusy.value) return
-    if (flips.value === t) {
-      clearInterval(jumpTimer)
-      fastFlip.value = false
-      return
-    }
-    if (flips.value < t) flipNext()
-    else flipBack()
-  }, fastFlip.value ? 120 : 430)
+  const t = Math.max(0, Math.min(SPREAD_COUNT, Number(target) || 0))
+  if (!pageFlip) { flips.value = t; return }
+  pageFlip.turnToPage(t * 2) // 目录直达不做连续动画，避免长距离翻阅卡顿
+  flips.value = t
 }
-onBeforeUnmount(() => clearInterval(jumpTimer))
 
-/* sheet 正背面组件 */
+/* 单页组件映射 */
 function specComp(spec) {
   if (!spec) return null
+  if (spec.kind === 'matter') return FrontMatter
   if (spec.kind === 'front') return FrontPage
   if (spec.kind === 'colophon') return ColophonPage
+  if (spec.kind === 'blank') return null
   return spec.kind === 'chapter-left' ? MagChapterLeft : MagChapterRight
 }
-function frontSpec(i) { return pageSpec(2 * i + 1) }
-function backSpec(i) { return pageSpec(2 * i + 2) }
-function frontComp(i) { return specComp(frontSpec(i)) }
-function backComp(i) { return specComp(backSpec(i)) }
-function frontChapter(i) { return frontSpec(i)?.chapter || null }
-function backChapter(i) { return backSpec(i)?.chapter || null }
 
 /* 进度点：扉页(0) + 8 章 + 版权页(9) */
 const dotItems = computed(() => [
   { key: 'front', no: '封', zh: '目录', flips: 0 },
   ...CHAPTERS.map((c, i) => ({ key: c.key, no: c.no, zh: c.zh, flips: i + 1 })),
-  { key: 'colophon', no: '尾', zh: '版权页', flips: SHEET_COUNT },
+  { key: 'colophon', no: '尾', zh: '版权页', flips: SPREAD_COUNT },
 ])
 const activeDot = computed(() => flips.value)
 
@@ -353,10 +329,10 @@ onMounted(async () => {
 
   const q = new URLSearchParams(location.search).get('article')
   const idx = CHAPTERS.findIndex((c) => c.key === q)
-  if (idx >= 0) {
-    flips.value = idx + 1 // 深链直达：跳过翻页动画
-    bookOpened.value = true
-  }
+  const startPage = idx >= 0 ? (idx + 1) * 2 : 0 // 深链直达：左页下标落在对应跨页
+  if (idx >= 0) bookOpened.value = true
+  await nextTick()
+  initPageFlip(startPage)
 
   const pages = await Promise.all(
     [1, 2].map((page) => api.searchMovies({ size: 50, sort: 'popularity', with_facets: false, page }).catch(() => null)),
@@ -401,7 +377,11 @@ onBeforeUnmount(() => {
   document.documentElement.classList.remove('u-body-lock')
   window.removeEventListener('resize', fitScale)
   window.removeEventListener('keydown', onKey)
-  clearInterval(jumpTimer)
+  if (pageFlip) {
+    try { pageFlip.ui?.removeHandlers?.() } catch { /* 库内部实现变化时忽略 */ }
+    try { pageFlip.destroy() } catch { /* 组件卸载时 DOM 可能已移除 */ }
+    pageFlip = null
+  }
 })
 </script>
 
@@ -454,118 +434,32 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
   transform-origin: center center;
 }
-.book__object {
+/* ============ StPageFlip 容器与单页 ============ */
+.flip-host {
   position: relative;
   width: 1440px;
   height: 920px;
-  perspective: 3400px;
   opacity: 0;
   transition: opacity 0.5s ease 0.15s;
 }
-.book__object.is-ready { opacity: 1; }
+.flip-host.is-ready { opacity: 1; }
 
-/* 空页侧的内衬纸 */
-.book__board {
-  position: absolute;
-  top: 10px;
-  bottom: 10px;
-  width: 710px;
+/* PageFlip 会把单页移进自己的 .stf__block；这里只管纸面质感 */
+.flip-page {
+  box-sizing: border-box;
   background:
-    repeating-linear-gradient(0deg, transparent 0 31px, rgba(139, 107, 71, 0.03) 31px 32px),
-    #F3EAD6;
-  box-shadow: inset 0 0 40px rgba(60, 40, 22, 0.18);
-}
-.book__board--left { left: 10px; border-radius: 4px 0 0 4px; }
-.book__board--right { right: 10px; border-radius: 0 4px 4px 0; }
-
-/* 书脊阴影 */
-.book__gutter {
-  position: absolute;
-  top: 10px;
-  bottom: 10px;
-  left: 50%;
-  width: 36px;
-  transform: translateX(-50%);
-  background: linear-gradient(90deg, transparent, rgba(60, 40, 22, 0.13) 42%, rgba(60, 40, 22, 0.17) 50%, rgba(60, 40, 22, 0.13) 58%, transparent);
-  pointer-events: none;
-  z-index: 280;
-}
-
-/* ============ sheet（翻动的纸页） ============ */
-.sheet {
-  position: absolute;
-  top: 10px;
-  bottom: 10px;
-  left: 50%;
-  width: 710px;
-  transform-style: preserve-3d;
-  transform-origin: left center; /* 以书脊为轴翻动 */
-  transform: rotateY(0deg);
-  transition: transform 0.9s cubic-bezier(0.42, 0.05, 0.25, 1);
-  will-change: transform;
-}
-.sheet.is-flipped { transform: rotateY(-180deg); }
-.book__object.is-fastflip .sheet { transition-duration: 0.38s; }
-.book__object.is-fastflip .sheet__shade { transition-duration: 0.38s; }
-.sheet__face {
-  position: absolute;
-  inset: 0;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  background: #FBF6E9;
+    repeating-linear-gradient(0deg, transparent 0 31px, rgba(139, 107, 71, 0.028) 31px 32px),
+    #FBF6E9;
   overflow: hidden;
 }
-.sheet__face--front { border-radius: 0 4px 4px 0; box-shadow: inset 14px 0 22px -16px rgba(60, 40, 22, 0.32); }
-.sheet__face--back {
-  transform: rotateY(180deg);
+.flip-page.--left {
   border-radius: 4px 0 0 4px;
   box-shadow: inset -14px 0 22px -16px rgba(60, 40, 22, 0.32);
 }
-/* 翻动时的动态阴影 */
-.sheet__shade {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.9s ease;
+.flip-page.--right {
+  border-radius: 0 4px 4px 0;
+  box-shadow: inset 14px 0 22px -16px rgba(60, 40, 22, 0.32);
 }
-.sheet__shade--front { background: linear-gradient(90deg, rgba(40, 26, 14, 0.3), transparent 42%); }
-.sheet__shade--back {
-  background: linear-gradient(-90deg, rgba(40, 26, 14, 0.3), transparent 42%);
-  transform: rotateY(180deg);
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-.sheet.is-anim .sheet__shade--front { opacity: 1; }
-.sheet.is-anim.is-flipped .sheet__shade--front { opacity: 0; }
-.sheet.is-anim .sheet__shade--back { opacity: 0; }
-.sheet.is-anim.is-flipped .sheet__shade--back { opacity: 1; }
-
-/* ============ 翻页书角 ============ */
-.book__curl {
-  position: absolute;
-  bottom: 10px;
-  width: 72px;
-  height: 72px;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  z-index: 320;
-  transition: filter 0.2s ease;
-}
-.book__curl--left {
-  left: 10px;
-  background: linear-gradient(45deg, rgba(58, 42, 26, 0) 49%, #D9CBAE 50%, #FBF6E9 76%, #EFE3C8 100%);
-  border-radius: 0 0 0 4px;
-  box-shadow: 6px -6px 14px -8px rgba(58, 42, 26, 0.4);
-}
-.book__curl--right {
-  right: 10px;
-  background: linear-gradient(-45deg, rgba(58, 42, 26, 0) 49%, #D9CBAE 50%, #FBF6E9 76%, #EFE3C8 100%);
-  border-radius: 0 0 4px 0;
-  box-shadow: -6px -6px 14px -8px rgba(58, 42, 26, 0.4);
-}
-.book__curl:hover { filter: brightness(0.95); }
 
 /* 悬浮翻页按钮 */
 .book__nav {
@@ -751,8 +645,7 @@ onBeforeUnmount(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .book__stream-inner { animation: none; }
-  .sheet { transition: none; }
-  .sheet__shade { transition: none; }
+  .flip-host { transition: none; }
   .book-cover__hint { animation: none; }
 }
 </style>

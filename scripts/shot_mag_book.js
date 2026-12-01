@@ -32,10 +32,16 @@ fs.mkdirSync(OUT, { recursive: true })
   // 等数据到位
   await sleep(3500)
 
-  // 逐章翻页实拍
+  // 逐章翻页实拍；第一次额外抓一张动画中途的纸页折角
   for (let k = 1; k <= 8; k++) {
     await page.keyboard.press('ArrowRight')
-    await sleep(1300)
+    if (k === 1) {
+      await sleep(260)
+      await page.screenshot({ path: path.join(OUT, '01b-mid-flip.png') })
+      await sleep(900)
+    } else {
+      await sleep(1300)
+    }
     await page.screenshot({ path: path.join(OUT, `1${k}-chapter.png`) })
   }
 
@@ -55,7 +61,7 @@ fs.mkdirSync(OUT, { recursive: true })
   await page.screenshot({ path: path.join(OUT, '22-deeplink-roi.png') })
 
   const state = await page.evaluate(() => ({
-    sheets: document.querySelectorAll('.sheet').length,
+    pages: document.querySelectorAll('.stf__item').length,
     dots: document.querySelectorAll('.book__dot').length,
     title: document.title,
   }))

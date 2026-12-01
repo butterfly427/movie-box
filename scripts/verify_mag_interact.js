@@ -27,15 +27,10 @@ fs.mkdirSync(OUT, { recursive: true })
   })
   await page.mouse.click(clicked.x, clicked.y)
   await sleep(800)
-  const yearDetail = await page.evaluate(() => {
-    const dom = document.querySelector('.byc')
-    let comp = dom?.__vueParentComponent
-    while (comp && comp.type?.__name !== 'BoxYearChart') comp = comp.parent
-    return {
-      boxYear: comp ? comp.setupState.ui.boxYear : 'comp-not-found',
-      detail: document.querySelector('.byc__detail')?.textContent?.slice(0, 80) || null,
-    }
-  })
+  // 图表 tooltip 画在 canvas 内，DOM 断言不到；这里验证点击没有误触翻页
+  const boxClickDot = await page.evaluate(
+    () => document.querySelector('.book__dot.is-on')?.textContent?.trim() || null,
+  )
   await page.screenshot({ path: path.join(OUT, 'i1-box-year-click.png') })
 
   // 2) 导演章：点导演榜第 2 名
@@ -62,6 +57,6 @@ fs.mkdirSync(OUT, { recursive: true })
   const activeDot = await page.evaluate(() => document.querySelector('.book__dot.is-on')?.textContent || null)
   await page.screenshot({ path: path.join(OUT, 'i3-toc-jump-roi.png') })
 
-  console.log(JSON.stringify({ clicked, yearDetail, dirTitle, activeDot, errors: errors.slice(0, 5) }, null, 1))
+  console.log(JSON.stringify({ clicked, boxClickDot, dirTitle, activeDot, errors: errors.slice(0, 5) }, null, 1))
   await browser.close()
 })()
