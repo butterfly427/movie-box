@@ -96,6 +96,16 @@ class Settings(BaseSettings):
     wiki_extract_chars: int = 1500    # 维基摘要截断长度（阶段 4 情感/主题分析要留够文本）
     wiki_min_interval: float = 0.5    # Wikimedia 限速更严，给 2 req/s
 
+    # ---------- 角色对谈：OpenAI 兼容大模型（可空 = 自动降级为检索式对谈）----------
+    # 只放 .env，不进代码/仓库；DeepSeek / 通义 / Kimi / OpenAI 都走同一套 /chat/completions。
+    # base_url 填到根即可（例：https://api.deepseek.com 或 https://dashscope.aliyuncs.com/compatible-mode/v1）
+    llm_base_url: str = ""
+    llm_api_key: str = ""
+    llm_model: str = ""
+    llm_temperature: float = 0.7
+    llm_max_tokens: int = 500
+    llm_timeout_seconds: float = 40.0
+
     # ---------- 数据源：Kaggle 公开影评（阶段 1e）----------
     # 默认是 Stanford Large Movie Review Dataset 的 Kaggle 镜像：
     # 5 万条 IMDb 影评 + 情感二分类，约 66 MB，公开可匿名下载。

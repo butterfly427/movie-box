@@ -124,6 +124,41 @@ export const api = {
   movieInsight: (id) => request(`/insights/movies/${encodeURIComponent(id)}`),
   movieVoices: (id, size = 8) =>
     request(`/insights/movies/${encodeURIComponent(id)}/voices${qs({ size })}`),
+  characterStatus: () => request('/character/status'),
+  // 角色对谈：流式 SSE。onEvent 收到 {type: sources|delta|done|error}
+  characterChat: async (body, onEvent, signal) => {
+    const resp = await fetch(`${BASE}/character/chat`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept-Encoding': 'identity', // SSE 逐字流不能被压缩，否则 reader 拿到的是整块乱码
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+      signal,
+    })
+    if (!resp.ok) {
+      const text = await resp.text()
+      let detail = text
+      try { detail = JSON.parse(text)?.detail } catch { /* 非 JSON 原样带出 */ }
+      throw new ApiError(resp.status, humanizeDetail(detail, resp.status), detail)
+    }
+    const reader = resp.body.getReader()
+    const decoder = new TextDecoder()
+    let buf = ''
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buf += decoder.decode(value, { stream: true })
+      const frames = buf.split('\n\n')
+      buf = frames.pop() || ''
+      for (const frame of frames) {
+        const line = frame.split('\n').find((l) => l.startsWith('data:'))
+        if (!line) continue
+        try { onEvent(JSON.parse(line.slice(5).trim())) } catch { /* 忽略坏帧 */ }
+      }
+    }
+  },
   polarizing: () => request('/insights/polarizing'),
   regions: () => request('/insights/regions'),
   story: () => request('/insights/story'),

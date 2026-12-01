@@ -88,6 +88,10 @@ services:
       # 宿主机跑代理时，在 .env 里设 IMAGE_FETCH_PROXY_DOCKER=http://host.docker.internal:12001
       # （注意：容器里 127.0.0.1 是容器自己，不是宿主机；extra_hosts 已放行 host-gateway）
       - IMAGE_FETCH_PROXY=${IMAGE_FETCH_PROXY_DOCKER:-}
+      # 角色对谈的大模型凭证：只从宿主 .env 透传，绝不写进镜像/仓库
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_MODEL=${LLM_MODEL:-}
       - TZ=Asia/Shanghai
     extra_hosts:
       - "host.docker.internal:host-gateway"

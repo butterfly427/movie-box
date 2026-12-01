@@ -66,7 +66,9 @@
             </div>
 
             <div v-for="(m, i) in messages" :key="i" class="chat__msg" :class="`chat__msg--${m.from}`">
-              <p v-if="m.text" class="chat__bubble">{{ m.text }}</p>
+              <p v-if="m.text" class="chat__bubble">
+                {{ m.text }}<span v-if="m.streaming" class="chat__caret" aria-hidden="true" />
+              </p>
               <div v-if="m.quotes?.length" class="chat__quotes">
                 <blockquote v-for="(q, j) in m.quotes" :key="j" class="chat__quote">
                   <span v-if="q.rating" class="chat__quote-star">★{{ q.rating }}</span>
@@ -74,13 +76,16 @@
                   <small>来源 {{ q.source || '影评' }} · {{ q.review_id }}</small>
                 </blockquote>
               </div>
-              <span v-if="m.roleName" class="chat__source">{{ m.roleName }} · 引自真实影评</span>
+              <span v-if="m.roleName" class="chat__source">
+                {{ m.roleName }} · {{ m.mode === 'llm' ? '基于真实影评生成' : '引自真实影评' }}
+              </span>
             </div>
 
             <p v-if="loading" class="chat__loading">正在翻找真实影评…</p>
             <p v-else-if="movieId && !corpus.length && tried" class="chat__loading">
               这部片暂时没有可展示的真实短评，换一部试试。
             </p>
+            <p v-if="modeBadge" class="chat__mode">{{ modeBadge }}</p>
           </div>
 
           <!-- 第四层：快捷问题 + 输入框 -->
@@ -92,7 +97,7 @@
               <input v-model="draft" type="text" maxlength="120" placeholder="问点什么，比如「大家为什么吵架」" aria-label="输入问题" />
               <button type="submit" :disabled="!draft.trim() || !corpus.length">发送</button>
             </form>
-            <p class="chat__note">无 LLM Key 时自动使用检索式对谈：只引用真实句子，不生成新剧情。</p>
+            <p class="chat__note">{{ chatMode === 'llm' ? '已接入大模型：只基于真实影评作答，可追问、有上下文。' : '当前为检索式对谈：只引用真实句子，不生成新剧情。' }}</p>
           </div>
         </section>
       </div>
@@ -148,6 +153,10 @@ const loading = ref(false)
 const tried = ref(false)
 const logEl = ref(null)
 const totalCorpus = ref(0)
+const chatMode = ref('local') // llm = 大模型流式；local = 检索式（无 Key 自动降级）
+const sending = ref(false)
+let abortCtl = null
+const modeBadge = computed(() => (chatMode.value === 'llm' ? '大模型在线' : ''))
 
 function chooseMovie(id) {
   if (movieId.value === id) return
@@ -159,6 +168,8 @@ function reset() {
   tried.value = false
   movie.value = null
   totalCorpus.value = 0
+  if (abortCtl) { abortCtl.abort(); abortCtl = null }
+  sending.value = false
 }
 
 /* 打开时：优先跟着书里已选中的分歧片，否则用分歧榜第一部 */
@@ -168,6 +179,10 @@ watch(() => props.open, async (isOpen) => {
     const pick = props.voicePick || props.polarizing[0]?.movie_id || filmChoices.value[0]?.movie_id
     if (pick) movieId.value = pick
   }
+  try {
+    const st = await api.characterStatus()
+    chatMode.value = st?.llm ? 'llm' : 'local'
+  } catch { chatMode.value = 'local' }
   await nextTick()
   scrollLog()
 })
@@ -249,10 +264,75 @@ function clip(text, n = 110) {
   return clean.length <= n ? clean : `${clean.slice(0, n)}…`
 }
 
-function send(question) {
-  const q = (question || '').trim()
-  if (!q || !corpus.value.length) return
-  draft.value = ''
+/* ---------- 大模型流式对谈：真实影评做 grounding，回复逐字出现 ---------- */
+async function sendLLM(q) {
+  const roleName = ROLES.find((r) => r.key === role.value)?.name
+  messages.value.push({ from: 'user', text: q })
+  messages.value.push({ from: 'role', text: '', quotes: [], roleName, mode: 'llm', streaming: true })
+  // Vue3 响应式数组 push 的是代理，必须拿回代理引用再改，直接改原对象不会触发渲染
+  const reply = messages.value[messages.value.length - 1]
+  const history = messages.value.slice(0, -2).filter((m) => m.text)
+    .map((m) => ({ role: m.from === 'user' ? 'user' : 'assistant', content: m.text }))
+    .slice(-12)
+
+  abortCtl = new AbortController()
+  let sourceList = []
+  try {
+    await api.characterChat(
+      { movie_id: movieId.value, role: role.value, question: q, history },
+      (ev) => {
+        if (ev.type === 'sources') {
+          sourceList = ev.items || []
+        } else if (ev.type === 'delta') {
+          reply.text += ev.text
+          nextTick(scrollLog)
+        } else if (ev.type === 'error') {
+          reply.text = ev.message || '模型暂时没接上，请稍后再试。'
+          reply.streaming = false
+        }
+      },
+      abortCtl.signal,
+    )
+    // 模型按 #N 引用真实短评 → 把对应原文挂到引文区，做到每句可核对
+    // 溯源双保险：模型写了 [N] 就按序号挂；没写序号就用最相关的真实短评兜底，
+    // 保证每轮回答下面都能点到原文，不依赖模型的格式服从度。
+    const cited = sourceList.filter((s) =>
+      new RegExp(`\\[#?${s.index}\\]|#${s.index}(?!\\d)`).test(reply.text))
+    let chosen = cited.length ? cited : [...sourceList].sort((a, b) => {
+      const overlap = (s) => {
+        const v = corpus.value.find((c) => String(c.review_id) === String(s.review_id))
+        if (!v) return 0
+        const t = (v.text || '').toLowerCase()
+        return tokens(reply.text).reduce((n, g) => n + (t.includes(g) ? 1 : 0), 0)
+      }
+      return overlap(b) - overlap(a)
+    })
+    reply.quotes = chosen.slice(0, cited.length ? 3 : 1).map((s) => {
+      const v = corpus.value.find((c) => String(c.review_id) === String(s.review_id))
+      const label = s.source === 'douban' ? '豆瓣短评' : s.source === 'kaggle' ? 'Kaggle 影评' : 'TMDB 短评'
+      return {
+        text: v ? clip(v.text, 90) : `真实短评 #${s.index}`,
+        rating: s.rating,
+        source: cited.length ? label : `${label} · 本轮参考`,
+        review_id: String(s.review_id || '').slice(0, 12),
+      }
+    })
+  } catch (e) {
+    // 后端临时不可用/未配置：本次回退到本地检索，不让用户看到报错死路
+    messages.value.pop()
+    messages.value.pop()
+    chatMode.value = 'local'
+    sendLocal(q)
+    return
+  } finally {
+    reply.streaming = false
+    abortCtl = null
+    if (messages.value.length > 40) messages.value = messages.value.slice(-40)
+    nextTick(scrollLog)
+  }
+}
+
+function sendLocal(q) {
   const kind = classify(q)
   const picked = []
 
@@ -287,6 +367,21 @@ function send(question) {
   }
   if (messages.value.length > 40) messages.value = messages.value.slice(-40)
   nextTick(scrollLog)
+}
+
+function send(question) {
+  const q = (question || '').trim()
+  if (!q || sending.value) return
+  if (!movieId.value) return
+  // 大模型需要真实语料做 grounding；没有语料时本地检索也不出东西，直接提示
+  if (!corpus.value.length && !tried.value) return
+  draft.value = ''
+  if (chatMode.value === 'llm') {
+    sending.value = true
+    sendLLM(q).finally(() => { sending.value = false })
+  } else {
+    sendLocal(q)
+  }
 }
 function scrollLog() {
   if (logEl.value) logEl.value.scrollTop = logEl.value.scrollHeight
@@ -358,6 +453,17 @@ function scrollLog() {
   background: #2E2419; color: #F5EAD4;
 }
 .chat__msg--role .chat__bubble { background: rgba(166, 48, 48, 0.1); color: #5B2B24; border-radius: 2px 10px 10px 10px; }
+.chat__caret {
+  display: inline-block; width: 2px; height: 1em; margin-left: 2px;
+  vertical-align: -0.15em; background: #A63030;
+  animation: chat-blink 0.9s steps(2, start) infinite;
+}
+@keyframes chat-blink { to { visibility: hidden; } }
+.chat__mode {
+  align-self: center; margin: 0; padding: 3px 10px;
+  border: 1px solid rgba(166, 48, 48, 0.35); border-radius: 999px;
+  font-size: 9px; letter-spacing: 1px; color: #A63030; background: rgba(166, 48, 48, 0.05);
+}
 .chat__msg--system p { margin: 0; font-size: 11px; line-height: 1.7; color: #8A7355; }
 .chat__quotes { display: flex; flex-direction: column; gap: 6px; }
 .chat__quote {

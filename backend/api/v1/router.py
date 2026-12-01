@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from backend.api.v1 import auth, douban, fun, health, img, insights, ratings, recommend, search, watchlist
+from backend.api.v1 import auth, character, douban, fun, health, img, insights, ratings, recommend, search, watchlist
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -22,3 +22,4 @@ api_router.include_router(ratings.router, prefix="/ratings", tags=["评分"])
 api_router.include_router(watchlist.router, prefix="/watchlist", tags=["想看清单"])
 api_router.include_router(fun.router, prefix="/fun", tags=["趣味功能"])
 api_router.include_router(img.router, prefix="/img", tags=["图片代理"])
+api_router.include_router(character.router, prefix="/character", tags=["角色对谈"])

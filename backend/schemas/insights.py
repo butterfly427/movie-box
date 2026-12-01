@@ -488,3 +488,22 @@ class FlowLayersResponse(BaseModel):
     decades: list[int] = Field(default_factory=list)
     genres: list[str] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# 角色对谈（大模型流式对话）
+# ---------------------------------------------------------------------------
+class ChatTurn(BaseModel):
+    """一轮历史对话：role = user / assistant。"""
+
+    role: Literal["user", "assistant"]
+    content: str = Field(..., max_length=2000)
+
+
+class CharacterChatRequest(BaseModel):
+    """角色对谈请求：影片 + 角色 + 当前问题 + 有限的历史轮次。"""
+
+    movie_id: str = Field(..., min_length=1, max_length=64)
+    role: Literal["viewer", "critic", "maker"] = "viewer"
+    question: str = Field(..., min_length=1, max_length=500)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=12)
