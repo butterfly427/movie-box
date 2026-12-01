@@ -51,6 +51,11 @@
           <i aria-hidden="true">·</i>
           影片 <b><RollingNumber :value="data.trends?.total_movies || 0" :duration="1200" /></b> 部
         </span>
+        <!-- 唯一入口：角色对谈抽屉。全书只此一个，书页本身不改版式 -->
+        <button type="button" class="book__talk-entry" aria-label="打开角色对谈" @click="talkOpen = true">
+          <span class="book__talk-dot" aria-hidden="true" />
+          角色对谈
+        </button>
       </div>
     </header>
 
@@ -99,6 +104,16 @@
       </nav>
     </main>
 
+    <!-- ============ 角色对谈（唯一入口在报头，抽屉挂在书外） ============ -->
+    <CharacterChat
+      v-if="bookOpened"
+      :open="talkOpen"
+      :movies="data.movies"
+      :polarizing="data.polarizing?.items || []"
+      :voice-pick="ui.voicePick"
+      @close="talkOpen = false"
+    />
+
     <!-- ============ 页脚：真实影评流 ============ -->
     <footer class="book__stream">
       <div class="book__stream-label">读者来信 · 真实影评</div>
@@ -124,6 +139,7 @@ import FrontMatter from '../components/mag/pages/FrontMatter.vue'
 import ColophonPage from '../components/mag/pages/ColophonPage.vue'
 import MagChapterLeft from '../components/mag/MagChapterLeft.vue'
 import MagChapterRight from '../components/mag/MagChapterRight.vue'
+import CharacterChat from '../components/mag/CharacterChat.vue'
 
 /* ---------- 篇章目录（第 k 章 = 页 2k 左 / 页 2k+1 右） ---------- */
 const CHAPTERS = [
@@ -271,8 +287,13 @@ function fitScale() {
   scale.value = Math.max(0.42, Math.min(1.12, w, h))
 }
 
+/* ---------- 角色对谈抽屉 ---------- */
+const talkOpen = ref(false)
+
 /* ---------- 键盘 ---------- */
 function onKey(e) {
+  // 抽屉打开时把键盘让给它（Esc 由抽屉自己处理），避免打字/选项触发翻页
+  if (talkOpen.value) return
   if (!bookOpened.value) return
   if (e.key === 'ArrowRight') flipNext()
   else if (e.key === 'ArrowLeft') flipBack()
@@ -422,6 +443,27 @@ onBeforeUnmount(() => {
 .book__totals { font-size: 12px; letter-spacing: 0.5px; }
 .book__totals b { color: #F0B88A; font-family: Georgia, serif; font-size: 16px; margin: 0 2px; }
 .book__totals i { margin: 0 8px; font-style: normal; opacity: 0.4; }
+/* 唯一入口：棕金描边胶囊，深底上清楚但不抢正文 */
+.book__talk-entry {
+  display: inline-flex; align-items: center; gap: 8px;
+  flex: 0 0 auto;
+  padding: 7px 16px;
+  border: 1px solid rgba(240, 184, 138, 0.55);
+  border-radius: 999px;
+  background: rgba(240, 184, 138, 0.08);
+  color: #F0B88A;
+  font-size: 12px; letter-spacing: 1px;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.book__talk-entry:hover, .book__talk-entry:focus-visible {
+  background: #F0B88A; color: #2E2419; outline: none;
+}
+.book__talk-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px rgba(240, 184, 138, 0.18);
+}
 
 /* ============ 书台 ============ */
 .book__stage {
