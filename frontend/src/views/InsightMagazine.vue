@@ -59,8 +59,10 @@
     <main class="book__stage">
       <div class="book__scaler" :style="{ transform: `scale(${scale})` }">
         <div class="book__object" :class="{ 'is-ready': bookOpened, 'is-fastflip': fastFlip }">
-          <!-- 书底衬（空页侧露出的内衬纸） -->
-          <div class="book__board book__board--left" aria-hidden="true" />
+          <!-- 书底衬：左衬板放卷首页（翻页后被纸页自然盖住），右衬板纯内衬纸 -->
+          <div class="book__board book__board--left">
+            <FrontMatter v-if="bookOpened" />
+          </div>
           <div class="book__board book__board--right" aria-hidden="true" />
 
           <!-- 翻动层：9 张 sheet，正/背面 = 相邻两个页码 -->
@@ -157,6 +159,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref,
 import { api } from '../api'
 import RollingNumber from '../components/screen/RollingNumber.vue'
 import FrontPage from '../components/mag/pages/FrontPage.vue'
+import FrontMatter from '../components/mag/pages/FrontMatter.vue'
 import ColophonPage from '../components/mag/pages/ColophonPage.vue'
 import MagChapterLeft from '../components/mag/MagChapterLeft.vue'
 import MagChapterRight from '../components/mag/MagChapterRight.vue'

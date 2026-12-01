@@ -2,7 +2,7 @@
   <!-- 年代流向篇 · 右页主屏：类型 × 年代影片数热力（悬停看均分） -->
   <div class="gdh">
     <div ref="el" class="gdh__chart" />
-    <p class="gdh__note">颜色越深 = 该类型在该年代的影片越多；悬停格子查看影片数与年代均分。</p>
+    <p class="gdh__note">{{ conclusion }}</p>
   </div>
 </template>
 
@@ -16,13 +16,34 @@ const model = computed(() => {
   const decades = data.matrix?.decades || []
   const rows = data.matrix?.rows || []
   const genres = rows.map((r) => r.genre)
-  const cells = []
+  const filled = new Map()
   rows.forEach((r, gi) => {
     for (const c of r.cells || []) {
-      if (c.movies > 0) cells.push([decades.indexOf(c.decade), gi, c.movies, c.avg_rating])
+      filled.set(`${gi}:${decades.indexOf(c.decade)}`, c)
     }
   })
+  // 画出全部格子；零值用 -1 映射到独立的淡色，避免早期年代整列空白
+  const cells = []
+  rows.forEach((_, gi) => {
+    decades.forEach((__, di) => {
+      const c = filled.get(`${gi}:${di}`)
+      const n = c?.movies || 0
+      cells.push([di, gi, n > 0 ? n : -1, c?.avg_rating ?? null, n])
+    })
+  })
   return { decades, genres, cells }
+})
+
+const conclusion = computed(() => {
+  const rows = data.matrix?.rows || []
+  const decades = data.matrix?.decades || []
+  let best = null
+  rows.forEach((r) => (r.cells || []).forEach((c) => {
+    if (c.movies > 1 && (!best || c.movies > best.movies)) best = { genre: r.genre, decade: c.decade, movies: c.movies }
+  }))
+  const active = decades.filter((d) => rows.some((r) => (r.cells || []).some((c) => c.decade === d && c.movies > 0))).length
+  if (!best) return '年代与类型的交叉分布。'
+  return `${best.genre}在 ${best.decade}s 最集中（${best.movies} 部）；${active}/${decades.length} 个年代有收录，颜色越深影片越多。`
 })
 
 const option = computed(() => {
@@ -37,8 +58,8 @@ const option = computed(() => {
       borderColor: 'rgba(107,78,46,0.4)',
       textStyle: { color: U.text, fontSize: 11 },
       formatter(p) {
-        const [di, gi, movies, avg] = p.value
-        return `<b>${genres[gi]} · ${decades[di]}s</b><br/>影片：${movies} 部<br/>均分：${avg != null ? avg.toFixed(2) : '—'}`
+        const [di, gi, , avg, real] = p.value
+        return `<b>${genres[gi]} · ${decades[di]}s</b><br/>影片：${real} 部<br/>均分：${avg != null ? avg.toFixed(2) : '—'}`
       },
     },
     xAxis: {
@@ -53,21 +74,21 @@ const option = computed(() => {
       axisLabel: { fontSize: 9.5, color: U.text2 },
     },
     visualMap: {
-      min: 0,
+      min: -1,
       max,
       calculable: false,
-      orient: 'horizontal',
-      left: 'center',
-      bottom: 0,
-      itemWidth: 12,
-      itemHeight: 90,
-      textStyle: { fontSize: 9, color: U.text2 },
-      inRange: { color: ['#F2E8D5', '#D9B87C', '#C2410C', '#7A1F1F'] },
+      show: false,
+      inRange: { color: ['#EEE3CC', '#F2E8D5', '#D9B87C', '#C2410C', '#7A1F1F'] },
     },
     series: [{
       type: 'heatmap',
       data: cells,
-      label: { show: false },
+      label: {
+        show: true,
+        fontSize: 9,
+        color: '#6B5A43',
+        formatter: (p) => p.value[4] > 0 ? String(p.value[4]) : '',
+      },
       itemStyle: { borderColor: '#FBF6E9', borderWidth: 1.5, borderRadius: 2 },
       emphasis: { itemStyle: { shadowBlur: 6, shadowColor: 'rgba(58,42,26,0.4)' } },
     }],
