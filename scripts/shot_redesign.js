@@ -20,7 +20,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   page.on('pageerror', (e) => errs.push('PAGEERROR ' + e.message))
 
   const rooms = [
-    { key: 'box', sel: '.box-stage' },
     { key: 'rank', sel: '.rank-room' },
     { key: 'flow', sel: '.flow-room' },
     { key: 'diverge', sel: '.diverge-room' },

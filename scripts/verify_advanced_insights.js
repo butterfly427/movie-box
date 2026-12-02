@@ -7,7 +7,7 @@
 //      没有 DOM 悬停命中区、没有悬停预览卡，鼠标移上去也不会弹卡。
 //   B. 数据必须真分析出来：四个新接口返回 Pearson / 回归 / lift /
 //      四分位 / 三层流向等「现算」结果，而不是把原始字段直接摆出来。
-//   C. 五间展厅各挂一张不同形式的分析图，canvas 真渲染、结论文案非空。
+//   C. 四间展厅各挂一张不同形式的分析图，canvas 真渲染、结论文案非空。
 //   D. 全流程 0 控制台错误 / 0 pageerror。
 // ============================================================
 const puppeteer = require('puppeteer-core')
@@ -122,7 +122,7 @@ async function api(p) {
     `${hall.real}/14 张真实海报加载成功`)
   check('悬停命中层 / 预览卡已从 DOM 彻底移除', hall.hits === 0 && hall.cards === 0,
     `hit=${hall.hits}, card=${hall.cards}`)
-  check('开封后五扇门仍全部可见（移除海报层没伤到门）', hall.doors === 5, String(hall.doors))
+  check('开封后四扇门仍全部可见（移除海报层没伤到门）', hall.doors === 4, String(hall.doors))
 
   // 鼠标扫过挂画所在的左右两侧，必须不弹出任何卡片
   for (const [x, y] of [[250, 300], [1180, 320], [330, 480], [1100, 520]]) {
@@ -137,11 +137,10 @@ async function api(p) {
     afterHover.cards === 0 && afterHover.hits === 0)
   await page.screenshot({ path: `${OUT}/advanced-hall-posters.png` })
 
-  // ---------- C. 五间展厅各一种高级分析图 ----------
-  console.log('\n=== C. 五间展厅高级分析图（结论先行 + 真 canvas） ===')
+  // ---------- C. 四间展厅各一种高级分析图 ----------
+  console.log('\n=== C. 四间展厅高级分析图（结论先行 + 真 canvas） ===')
   const ROOMS = [
     ['galaxy', '口碑星图', '知识图谱'],
-    ['box', '票房分析', '相关矩阵'],
     ['rank', '口碑排名', '类型雷达'],
     ['flow', '年代流向', '三层流向'],
     ['diverge', '口碑分歧', 'ROI 箱线'],
@@ -179,17 +178,6 @@ async function api(p) {
     await sleep(500)
     await page.screenshot({ path: `${OUT}/advanced-${key}.png` })
   }
-
-  // 放大交互 + 切换 tab（真的可交互，不是静态截图）
-  await page.goto(`${BASE}/screen?room=box`, { waitUntil: 'networkidle2', timeout: 45000 })
-  await sleep(1700)
-  await page.evaluate(() => document.querySelector('.ac__expand')?.click())
-  await sleep(700)
-  const expanded = await page.evaluate(() => !!document.querySelector('.ac.is-expanded'))
-  check('票房分析卡可放大成全屏纸面', expanded)
-  await page.keyboard.press('Escape')
-  await sleep(400)
-  check('Esc 可收起放大态', await page.evaluate(() => !document.querySelector('.ac.is-expanded')))
 
   console.log('\n=== D. 控制台 ===')
   if (errs.length) errs.slice(0, 8).forEach((e) => console.log('  - ' + e))

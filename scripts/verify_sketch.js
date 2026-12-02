@@ -25,7 +25,6 @@ const check = (name, ok, extra = '') => {
   page.on('pageerror', (e) => errs.push('PAGEERROR ' + e.message))
 
   const rooms = [
-    { key: 'box', sel: '.box-stage', shot: 'sketch_box' },
     { key: 'rank', sel: '.rank-room', shot: 'sketch_rank' },
     { key: 'flow', sel: '.flow-room', shot: 'sketch_flow' },
     { key: 'diverge', sel: '.diverge-room', shot: 'sketch_diverge' },
@@ -69,35 +68,7 @@ const check = (name, ok, extra = '') => {
       return { total: ovs.length, drawn: drawn.length, pending: !!pend }
     }, r.sel)
 
-    if (r.key === 'box') {
-      // 票房画廊：绳右端的相框要等横向漂移进视野才自我完成（itomdev 走廊同款交互）
-      // 先回到顶部再连续滚轮漂移，把右端相框带进视野
-      await page.evaluate(() => {
-        const d = document.querySelector('.dashboard-container')
-        if (d) d.scrollTop = 0
-      })
-      await sleep(300)
-      const scene = await page.$('.bog__scene')
-      if (scene) {
-        for (let k = 0; k < 10; k++) {
-          await scene.hover().catch(() => {})
-          await page.mouse.wheel({ deltaY: 400 })
-          await sleep(140)
-        }
-        await sleep(1500)
-      }
-      const drift = await page.evaluate((sel) => {
-        const room = document.querySelector(sel)
-        const frames = room.querySelectorAll('.bog__frame')
-        const ovs = room.querySelectorAll('.sketch-ov')
-        const drawn = room.querySelectorAll('.sketch-ov.is-drawn')
-        return { frames: frames.length, total: ovs.length, drawn: drawn.length }
-      }, r.sel)
-      check('漂移画廊时右端相框逐帧自我完成', drift.drawn >= drift.total - 2,
-        `漂移后 ${drift.drawn}/${drift.total}（相框 ${drift.frames}）`)
-    } else {
-      check('滚动后全部描边自我完成', bot.drawn === bot.total && bot.total > 0, `${bot.drawn}/${bot.total}`)
-    }
+    check('滚动后全部描边自我完成', bot.drawn === bot.total && bot.total > 0, `${bot.drawn}/${bot.total}`)
 
     // 滚回中部截图
     await page.evaluate(() => {

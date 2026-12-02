@@ -2,7 +2,7 @@
 // 影评洞察馆 · 大厅/房间导航回归（/screen）
 // 用法：NODE_PATH=<frontend/node_modules> node scripts/verify_house.js http://localhost:8080
 //
-// 覆盖：大厅渲染 · 六扇门 · 门牌悬停 · 推门进展厅 · 展厅隔离（无串门/门牌直达跨厅入口）·
+// 覆盖：大厅渲染 · 四扇门 · 门牌悬停 · 推门进展厅 · 展厅隔离（无串门/门牌直达跨厅入口）·
 //       回大厅 · 展厅面板/影评流 · 3D 层按模式压暗 · 各房面板对应 · 移动端无溢出 · 0 报错
 // ============================================================
 const puppeteer = require('puppeteer-core')
@@ -49,7 +49,7 @@ async function openBox(p) {
   await sleep(1400)
   await openBox(page)
 
-  /* ---------- 大厅（A24 编辑式首页：五间展厅作章节索引 + 主编精选栏） ---------- */
+  /* ---------- 大厅（A24 编辑式首页：四间展厅作章节索引 + 主编精选栏） ---------- */
   const house = await page.evaluate(() => {
     const ih = document.querySelector('.ih')
     const r = ih.getBoundingClientRect()
@@ -67,9 +67,9 @@ async function openBox(p) {
     }
   })
   check('大厅渲染满屏', house.w > 1200 && house.h > 500, `${house.w}×${house.h}`)
-  check('五间展厅', house.doors === 5, `${house.doors} 间`)
-  check('展厅名齐全', house.names.join('/') === '口碑星图/票房分析/口碑排名/年代流向/口碑分歧', house.names.join('/'))
-  check('序号 01–05', house.noCount === 5, `${house.noCount} 枚`)
+  check('四间展厅', house.doors === 4, `${house.doors} 间`)
+  check('展厅名齐全', house.names.join('/') === '口碑星图/口碑排名/年代流向/口碑分歧', house.names.join('/'))
+  check('序号 01–04', house.noCount === 4, `${house.noCount} 枚`)
   check('大厅模式收起 HUD 图表区', house.hudHidden)
   check('大厅保留顶栏', house.topBarShown)
   check('大厅压暗 3D 星系层', house.canvasDim)
@@ -162,7 +162,7 @@ async function openBox(p) {
     }
   })
   check('导览图打开（手绘纸卡 + 走廊）', mapHouse.open && mapHouse.corridor)
-  check('导览图五间展厅', mapHouse.rooms === 5, `${mapHouse.rooms} 间`)
+  check('导览图四间展厅', mapHouse.rooms === 4, `${mapHouse.rooms} 间`)
   check('大厅模式全部可点（无锁定）', mapHouse.locked === 0 && mapHouse.cur === 0, `locked=${mapHouse.locked}`)
   check('大厅图钉标注入口', mapHouse.hall === '大厅', mapHouse.hall)
   check('大厅模式无回大厅按钮（本就在大厅）', !mapHouse.backBtn)
@@ -280,25 +280,6 @@ async function openBox(p) {
     check(`展厅[${key}] 专属舞台组件到位`, found, sels.join(' / '))
   }
 
-  /* ---------- 票房分析展厅：全宽画廊 + 底部两栏（不再是左中右三块） ---------- */
-  await page.goto(BASE + '/screen?room=box', { waitUntil: 'networkidle2', timeout: 60000 })
-  await page.waitForSelector('.room-nav', { timeout: 20000 })
-  await sleep(1200)
-  const box = await page.evaluate(() => ({
-    wide: document.querySelector('.stage-dock').classList.contains('is-wide'),
-    leftHidden: !document.querySelector('.left-panel'),
-    rightHidden: !document.querySelector('.right-panel'),
-    stage: !!document.querySelector('.box-stage'),
-    frames: document.querySelectorAll('.bog__frame').length,
-    dockCells: document.querySelectorAll('.box-stage__cell').length,
-    rankRows: document.querySelectorAll('.borank__row').length,
-    trendChart: !!document.querySelector('.botrend__chart'),
-  }))
-  check('票房厅全宽（无左右两翼）', box.wide && box.leftHidden && box.rightHidden, `wide=${box.wide} L=${box.leftHidden} R=${box.rightHidden}`)
-  check('票房厅全宽画廊在位', box.stage && box.frames >= 10, `frames=${box.frames}`)
-  check('票房厅底部两栏（票房榜+年度趋势）', box.dockCells === 2 && box.rankRows >= 3 && box.trendChart, `cells=${box.dockCells} rows=${box.rankRows} trend=${box.trendChart}`)
-  await page.screenshot({ path: `${OUT}/screen-room-box.png` })
-
   /* ---------- 2026-11-01 新增：馆长洞察卡 / 评分分化榜 / 地区气泡图 ---------- */
   // 大厅洞察卡：house 模式底部托盘，真实分析结论 + 点卡直达展厅
   await page.goto(BASE + '/screen', { waitUntil: 'networkidle2', timeout: 60000 })
@@ -350,89 +331,6 @@ async function openBox(p) {
   check('地区气泡图渲染', rg.canvas >= 1, `canvas=${rg.canvas}`)
   check('地区图例含产量王口碑王', /产量王/.test(rg.legend) && /口碑王/.test(rg.legend), rg.legend.replace(/\s+/g, ' '))
 
-  /* ---------- 票房分析展厅：itomdev 式相框绳画廊（2026-10-22 新增） ---------- */
-  await page.goto(BASE + '/screen?room=box', { waitUntil: 'networkidle2', timeout: 60000 })
-  await page.waitForSelector('.room-nav', { timeout: 20000 })
-  await page.waitForSelector('.bog__frame', { timeout: 20000 })
-  await sleep(1600)
-  const bog = await page.evaluate(() => ({
-    frames: document.querySelectorAll('.bog__frame').length,
-    pins: document.querySelectorAll('.bog__pin').length,
-    line: !!document.querySelector('.bog__line'),
-    posters: [...document.querySelectorAll('.bog__mat img')].filter((i) => i.complete && i.naturalWidth > 0).length,
-    caps: [...document.querySelectorAll('.bog__cap')].map((e) => e.textContent.trim()).slice(0, 3),
-    summary: (document.querySelector('.bog__summary') || {}).textContent,
-    rankRows: document.querySelectorAll('.borank__row').length,
-    trendCanvas: (() => { const c = document.querySelector('.botrend__chart canvas'); return c ? c.width : 0 })(),
-  }))
-  check('票房画廊相框上架', bog.frames === 24 && bog.pins === 24 && bog.line, `frames=${bog.frames} pins=${bog.pins}`)
-  // 海报为浏览器端直连 TMDB 原链：轮询等待加载完成（避免检查时图未就绪），
-  // 若确属出网失败则跳过断言（非页面代码问题）
-  let loaded = bog.posters
-  for (let k = 0; k < 24 && loaded < 20; k++) {
-    await sleep(300)
-    loaded = await page.evaluate(() => [...document.querySelectorAll('.bog__mat img')].filter((i) => i.complete && i.naturalWidth > 0).length)
-  }
-  if (loaded >= 20) check('相框海报加载', loaded >= 20, `loaded=${loaded}/24`)
-  else console.log(`  ⚠ 相框海报出网未就绪（环境限制，非页面错误）：已加载 ${loaded}/24，跳过加载断言`)
-  check('相框 caption 为真实片名', bog.caps.length === 3 && bog.caps[0].length >= 2, JSON.stringify(bog.caps))
-  check('总览条有收录数', /收录影片/.test(bog.summary || ''), (bog.summary || '').slice(0, 40))
-  check('左翼票房榜十行', bog.rankRows === 10, `rows=${bog.rankRows}`)
-  check('右翼年度趋势图渲染', bog.trendCanvas > 100, `canvas=${bog.trendCanvas}`)
-
-  // 2026-11-06：策展式大封面 + 章节标题把画廊推到首屏之下，
-  // 房间滚动容器是 .dashboard-container（window.scrollY 恒为 0），
-  // 交互前先把画廊场景滚进视口，否则按首屏坐标点击会落在视口外。
-  await page.evaluate(() => document.querySelector('.bog__scene').scrollIntoView({ block: 'center' }))
-  await sleep(800)
-
-  // 点相框 → 详情纸卡（票房/预算/ROI 四格）
-  const framePt = await page.evaluate(() => {
-    const r = document.querySelectorAll('.bog__frame')[2].getBoundingClientRect()
-    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }
-  })
-  await page.mouse.click(framePt.x, framePt.y)
-  await sleep(900)
-  const card = await page.evaluate(() => {
-    const p = document.querySelector('.bog-card__paper')
-    if (!p) return { open: false }
-    return {
-      open: true,
-      title: (p.querySelector('.bog-card__title') || {}).textContent,
-      cells: [...p.querySelectorAll('.bog-card__cell')].map((c) => (c.querySelector('b') || {}).textContent),
-      link: !!p.querySelector('.bog-card__link'),
-    }
-  })
-  check('点相帧弹档案纸卡', card.open && card.cells.length === 4, JSON.stringify(card))
-  check('档案卡票房数字真实', card.cells && card.cells[0] && /亿美元/.test(card.cells[0]), card.cells && card.cells[0])
-  check('档案卡带影片链接', card.link)
-  await page.screenshot({ path: `${OUT}/screen-box-gallery.png` })
-  await page.keyboard.press('Escape')
-  await sleep(500)
-  const cardClosed = await page.evaluate(() => !document.querySelector('.bog-card__paper'))
-  check('Esc 关闭档案卡', cardClosed)
-
-  // 滚轮沿线漂移（桌面端）：直接定位到画廊场景中心，避免鼠标落在底部两栏之上
-  const scenePt = await page.evaluate(() => {
-    const r = document.querySelector('.bog__scene').getBoundingClientRect()
-    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }
-  })
-  const drift = await page.evaluate(() => ({ t: getComputedStyle(document.querySelector('.bog__rail')).transform }))
-  await page.mouse.move(scenePt.x, scenePt.y)
-  await page.mouse.wheel({ deltaY: 500 })
-  await sleep(700)
-  const drift2 = await page.evaluate(() => ({ t: getComputedStyle(document.querySelector('.bog__rail')).transform }))
-  check('滚轮沿绳漂移', drift.t !== drift2.t, `${drift.t.slice(0, 24)} → ${drift2.t.slice(0, 24)}`)
-
-  // 左翼榜单点选 → 中央画廊打开同一部档案（联动）
-  await page.evaluate(() => document.querySelectorAll('.borank__row')[1].click())
-  await sleep(900)
-  const pickCard = await page.evaluate(() => {
-    const p = document.querySelector('.bog-card__paper')
-    return { open: !!p, title: p ? (p.querySelector('.bog-card__title') || {}).textContent : null }
-  })
-  check('票房榜点选联动画廊档案', pickCard.open && !!pickCard.title, JSON.stringify(pickCard))
-
   /* ---------- 键盘可达性 ---------- */
   await page.evaluate(() => document.querySelector('.room-nav__back').click())
   await sleep(900)
@@ -445,7 +343,7 @@ async function openBox(p) {
   await sleep(1200)
   const kbRoom = await page.evaluate(() => (document.querySelector('.room-nav__plate b') || {}).textContent)
   check('门可聚焦', kb)
-  check('回车推门进展厅', kbRoom === '票房分析', kbRoom)
+  check('回车推门进展厅', kbRoom === '口碑排名', kbRoom)
 
   /* ---------- 桌面无横向溢出 ---------- */
   const ovf = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)

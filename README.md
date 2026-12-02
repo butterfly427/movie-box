@@ -142,6 +142,16 @@ movie-recommendation-system-main/
 
 ## 快速开始（本平台）
 
+### 在 VS Code 中运行
+
+1. 确保 Docker Desktop 已启动，并在 VS Code 中打开项目根目录。
+2. 按 `Ctrl+Shift+B`，选择 **Movie Box: Start full stack**。首次运行会构建镜像并初始化数据，可能需要一些时间。
+3. 打开 <http://localhost:8080> 使用平台，或打开 <http://localhost:8000/docs> 查看后端 API。
+4. 要查看服务日志，运行命令面板中的 **Tasks: Run Task** → **Movie Box: Follow logs**。
+5. 结束后运行 **Movie Box: Stop full stack**。该任务会停止容器但保留 Elasticsearch 数据。
+
+如果 VS Code 提示安装推荐扩展，可安装 Docker、Python 和 Pylance 扩展以获得更好的编辑支持。修改代码后要重建镜像时，可在 VS Code 集成终端运行 `docker compose up --build -d`。
+
 ### 方式 A · Docker 一键部署（推荐，一条命令跑通全栈）
 
 ```bash

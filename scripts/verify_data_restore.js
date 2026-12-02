@@ -73,43 +73,6 @@ async function main() {
   ok('年代故事仍在', flow.story)
   ok('地区画像仍在', flow.regions)
 
-  // ---------- 票房画廊：不再裁切（两档视口） ----------
-  console.log('\n[票房画廊 · 裁切检测]')
-  // 重置错误计数：前面切换展厅时星系 WebGL 上下文销毁会在同一 page 会话里
-  // 累积"context lost"类 warning（真实逐房冷加载均为 0 错误），这里只统计本段。
-  consoleErrors = 0
-  for (const vw of [{ w: 1440, h: 900 }, { w: 1280, h: 800 }]) {
-    await page.setViewport({ width: vw.w, height: vw.h })
-    await page.goto(`${base}/screen?room=box`, { waitUntil: 'networkidle2' })
-    await page.waitForSelector('.bog__frame', { timeout: 15000 }).catch(() => {})
-    const clip = await page.evaluate(() => {
-      const scene = document.querySelector('.bog__scene')
-      const frames = [...document.querySelectorAll('.bog__frame')]
-      const sb = scene.getBoundingClientRect()
-      let clippedNoScroll = 0
-      let worst = 0
-      for (const f of frames) {
-        const fb = f.getBoundingClientRect()
-        // 可纵向滚动时（scrollHeight>clientHeight）视为数据可达，不计入裁切
-        const reachable = scene.scrollHeight > scene.clientHeight + 2
-        if (!reachable && fb.bottom > sb.bottom + 1) {
-          clippedNoScroll++
-          worst = Math.max(worst, Math.round(fb.bottom - sb.bottom))
-        }
-      }
-      return {
-        sceneH: Math.round(sb.height),
-        sceneScrollable: scene.scrollHeight > scene.clientHeight + 2,
-        frameBottomMax: Math.round(Math.max(...frames.map((f) => f.getBoundingClientRect().bottom))),
-        sceneBottom: Math.round(sb.bottom),
-        clippedNoScroll,
-        worst,
-      }
-    })
-    ok(`[${vw.w}×${vw.h}] 相框下半截未被静默裁切`, clip.clippedNoScroll === 0,
-      `sceneH=${clip.sceneH} scrollable=${clip.sceneScrollable} clipNoScroll=${clip.clippedNoScroll} worst=${clip.worst}px`)
-  }
-
   // ---------- 控制台错误 ----------
   console.log('\n[控制台]')
   ok('全局无控制台错误', consoleErrors === 0, `errors=${consoleErrors}`)

@@ -98,7 +98,7 @@ SCALAR_PRIORITY: dict[str, tuple[str, ...]] = {
     "vote_average":      ("tmdb", "imdb", "legacy", "wikidata"),
     "vote_count":        ("tmdb", "imdb", "legacy", "wikidata"),
     "popularity":        ("tmdb", "imdb", "legacy", "wikidata"),
-    # 票房与预算：仅 TMDB 有（美元），票房分析展厅的数据源
+    # 财务字段：仅 TMDB 有（美元），保留原始来源值
     "revenue":           ("tmdb",),
     "budget":            ("tmdb",),
     # 人物：老片库的导演是人工录的，比机器抽的准
