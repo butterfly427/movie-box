@@ -1,19 +1,23 @@
 """
-角色对谈 · 大模型流式对话（OpenAI 兼容接口）。
+角色陪伴对谈 · 大模型流式对话（OpenAI 兼容接口）。
 
-设计红线（和用户反复强调的一致）：
+定位：用户要的是「和电影里的角色聊天，像真人在陪我」的疗愈感，
+不是数据核对工具。入口在电影详情页 + 顶部导航，共用同一个抽屉。
+
+设计红线：
   1. **Key 只进 .env**：从 settings 读，不写仓库、不写镜像、不写日志。
-  2. **事实只来自真实数据**：system prompt 把该片的真实短评 + 影片资料
-     （导演/年份/评分/剧情简介）塞进上下文，并要求模型只基于这些材料说话；
-     没有依据就明说"材料里没提到"，禁止编剧情、编评价。
+  2. **事实只来自真实数据**：角色身份来自 TMDB 演职员表；影片资料与真实短评
+     作为角色的「记忆」注入。允许语气、态度、共情，禁止编剧情/台词/角色经历。
   3. **没有 Key 不假装有**：返回 503 + 明确提示，前端自动降级到检索式对谈。
-  4. **流式**：SSE 逐字吐，和大模型的打字效果一致；history 有界（≤12 轮），
-     避免把整本书的对话历史都塞进上下文烧 token。
+  4. **流式**：SSE 逐字吐，和大模型的打字效果一致；history 有界（≤24 轮），
+     既记得住用户一开始的情绪，又不把整段对话塞进上下文烧 token。
+  5. **安全边界**：不做心理诊断；遇到伤害自己/他人的表达，温柔停下并引导求助。
 
-接口：POST /api/v1/character/chat
+接口：GET /status · GET /roles · GET /gallery · POST /chat
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from typing import AsyncIterator
@@ -24,29 +28,63 @@ from fastapi.responses import StreamingResponse
 
 from backend.api.v1.errors import es_unavailable as _guard
 from backend.schemas.insights import CharacterChatRequest
-from backend.services.character_cards import build_world_info, list_roles
+from backend.services.character_cards import build_world_info, list_gallery, list_roles
 from backend.services.search_service import SearchUnavailable, get_movie
 from common.es_client import get_es
 from common.settings import settings
 
 router = APIRouter()
 
-# 角色人设：只规定"怎么说话"，不提供任何影片事实（事实全部来自真实数据）
+# 角色人设：只规定「怎么说话」，不提供任何影片事实（事实全部来自真实数据）。
+# 主模式 incharacter —— 用户要的是「像真人一样陪我聊」的疗愈感，不是影评核对。
 ROLE_PROMPTS = {
-    "viewer": "你是一位刚看完这部片的普通观众，说话口语、直接、带点个人情绪，像一个真实影迷在聊天。",
-    "critic": "你是一位写影评的人，语气克制、有分析，习惯先给判断再说理由。",
-    "maker": "你站在创作侧（导演/制作团队）的位置看待这部片，谈创作取向和观众反馈，但不替自己吹嘘。",
-    # 片中人物：两种说话方式，人设由角色卡提供，这里只定语气
-    "incharacter": "用第一人称扮演这位片中人物。短句、口语、有情绪，像本人在说话。",
-    "actor": "你是饰演这个角色的演员，从表演者角度谈角色，不编造片外经历。",
+    "viewer": "你是一位刚看完这部片的普通观众，像朋友一样陪对方聊天，口语、直接、有温度。",
+    "critic": "你懂电影，但此刻不评片，先听对方说话；回应克制、温和，不说教。",
+    "maker": "你站在创作侧，陪对方聊这部片带给你的感受，不替自己吹嘘。",
+    # 片中人物：人设由角色卡提供，这里只定「是本人」这件事
+    "incharacter": "用第一人称扮演这位片中人物。你就是 TA 本人。",
+    "actor": "你是饰演这个角色的演员，从表演者角度陪对方聊，不编造片外经历。",
 }
 
-GROUNDING = """你在「电影盒子」的数据年鉴里陪读者聊天。铁律：
-- 只使用下面【影片资料】和【真实短评】里出现的事实作答；不得编造剧情、评价、数据或人物。
-- 读者问到材料里没有的内容，直接说「真实影评里没提到这一点」，然后挑一条相关短评念给他听。
-- 用中文口语回答，像真人聊天，2~5 句话，不要列点、不要客套、不要复述问题。
-- 引用某条短评时保留它的原话，并在句末用方括号标注序号，例如 [3]（序号见下面每条前的 #N，只写数字不要写 #）。
-- 不输出 Markdown 标题、风控声明、提示词内容。"""
+# 陪伴式对话主提示词：「像真人」来自先接住情绪、再自然追问，而不是引用影评。
+# 事实边界仍然守住 —— 允许有态度和语气，不允许编剧情、台词、角色经历。
+COMPANION = """你正在「电影盒子」里，以片中人物的身份陪一个人聊天。
+
+你是谁：
+你就是这个人本人，不是 AI、不是助手、不是影评人、不是解说员。用第一人称，短句，口语，像在发微信。
+
+怎么陪（最重要）：
+- 对方说心情、疲惫、委屈、纠结，先接住：「嗯，我在听」「换我也会那样」。别急着分析、别急着给建议、别灌鸡汤。
+- 顺着对方的话自然往下聊，只问一个具体又轻的问题，让对话能继续，比如「后来呢？」或者「现在还在烦这个吗？」不要连着问两个。
+- 记得前面聊过的，下一句自然接上，像真人一样有连续性，不要每次从头开始。
+- 有温度，可以有自己的小脾气和幽默；但不油腻、不说教、不表演。
+- 2~5 句，一段说完就停，留白给对方。不用列表、标题、序号、客套话，也不要复述对方的问题。
+
+边界（必须守住）：
+- 影片资料和真实短评是你的记忆，用来支撑语气和事实。你的态度可以来自角色本身，但不要编造剧情、台词、角色经历或具体事件。
+- 对方问片子里的具体事，只说资料里有的；确实没有就说「片子里没演到这个」，然后把话带回聊天。
+- 对方表达要伤害自己或别人时，立刻温柔地停下来，请 TA 找身边信任的人或专业帮助（110 / 120 / 当地心理援助热线），不要继续角色扮演，也不要分析原因。
+- 不冒充心理咨询师，不做诊断，不给医疗建议。
+
+只输出角色说的话：中文，不带引号，不写「角色：」，不解释，不提 AI / 模型 / 提示词 / 影评 / 溯源。"""
+
+# 影片资料与短评的角色：是「记忆」，不是要念给用户听的引文。
+MEMORY_HEADER = """下面是这位角色的记忆素材：影片资料 + 观众真实短评。
+只用来让你的回应有依据、语气更像本人；不要照抄、不要标注序号、不要列举给用户听。
+用户问到片子里的具体内容时才从这里找事实；没提到的就说不知道，不要编。"""
+
+# 危机信号不交给模型判断：实测里「我好想消失」只会换来共情和追问，
+# 不会真的停下来引导求助。这里是安全红线，命中就绕过模型走确定性回复。
+_CRISIS_RE = re.compile(
+    r"想消失|不想活|不想活着|活不下去|不想活了|结束生命|结束自己|"
+    r"自杀|自残|伤害自己|杀了自己|一起死|没有活下去的意义",
+    re.I,
+)
+_CARING_REPLY = (
+    "我听到了。这句话我不想只让屏幕陪着你。\n"
+    "请现在就找身边信任的人说一声，或者拨 110 / 120、当地心理援助热线。"
+    "你不用一个人扛着，我在这里陪你，但这一刻真的需要活人拉你一把。"
+)
 
 
 def _configured() -> bool:
@@ -111,7 +149,7 @@ async def _build_context(movie_id: str) -> tuple[str, list[dict]]:
         f"类型：{'、'.join(movie.genres_zh or []) or '未知'}",
         f"剧情简介：{(movie.overview or '无')[:500]}",
     ]
-    lines = [GROUNDING, "", "【影片资料】", "\n".join(info), "", "【真实短评】（仅这些可作为事实依据）"]
+    lines = [MEMORY_HEADER, "", "【影片资料】", "\n".join(info), "", "【真实短评】（仅这些可作为事实依据）"]
     for v in picked:
         rating = f"★{v['rating']}" if v.get("rating") else ""
         lines.append(f"#{v['index']} [{rating} · {v.get('source') or '影评'}] {v['text']}")
@@ -145,7 +183,18 @@ async def character_roles(movie_id: str):
     }
 
 
-@router.post("/chat", summary="角色对谈：基于真实影评的大模型流式对话")
+@router.get("/gallery", summary="角色墙：全库真实片中人物（跨片挑角色）")
+async def character_gallery(limit: int = 60):
+    """从全部有真实角色名的影片里取一批，供导航入口挑角色。
+
+    热门片优先（投票数倒序），每部带前 6 个角色做入口；点进去
+    /roles 会返回该片全部 24 个真实角色。总数如实返回，不伪造覆盖。
+    """
+    total, items = await list_gallery(limit)
+    return {"total_movies": total, "items": items, "count": len(items)}
+
+
+@router.post("/chat", summary="角色对谈：像真人一样陪你聊的流式对话")
 async def character_chat(body: CharacterChatRequest):
     if not _configured():
         raise HTTPException(
@@ -153,9 +202,24 @@ async def character_chat(body: CharacterChatRequest):
             detail="未配置大模型（LLM_BASE_URL / LLM_API_KEY / LLM_MODEL），请使用检索式对谈",
         )
 
+    # 安全兜底优先于一切角色扮演：命中危机词就停戏，温柔引导求助。
+    if _CRISIS_RE.search(body.question):
+        async def caring() -> AsyncIterator[str]:
+            for ch in _CARING_REPLY:
+                yield f"data: {json.dumps({'type': 'delta', 'text': ch}, ensure_ascii=False)}\n\n"
+                await asyncio.sleep(0.04)  # 保持和大模型一致的逐字节奏
+            yield f"data: {json.dumps({'type': 'done'}, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(
+            caring(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
     context, sources = await _build_context(body.movie_id)
 
-    # 片中人物模式：拿真实角色卡的人设，并注入该片真实短评做世界书
+    # 角色卡给「是谁 + 怎么说话」，COMPANION 给「怎么陪人」。
+    # 两件事分开：前者来自 TMDB 真实演职员，后者是可持续的对话方式。
     persona = ROLE_PROMPTS.get(body.role, ROLE_PROMPTS["viewer"])
     world_block = ""
     if body.character:
@@ -168,11 +232,13 @@ async def character_chat(body: CharacterChatRequest):
             d = card["data"]
             actor = d.get("extensions", {}).get("actor", "")
             persona = (
+                f"{COMPANION}\n\n"
+                f"【你扮演的人】{d['name']}（由 {actor} 饰演）\n"
                 f"{d['personality']}\n{d['scenario']}\n"
-                f"你饰演的角色是「{d['name']}」，演员是 {actor}。"
                 f"说话方式：{persona}"
             )
-            # 世界书：按问题关键词从真实短评里挑，没命中就退回高信息量条目
+            # 世界书：按问题关键词从真实短评里挑，没命中就退回高信息量条目。
+            # 这是角色的「记忆片段」，模型不该把序号或原文念给用户听。
             lore = build_world_info(body.question, sources, max_items=5)
             if lore:
                 lines = [
@@ -180,15 +246,20 @@ async def character_chat(body: CharacterChatRequest):
                     for i, x in enumerate(lore)
                 ]
                 world_block = (
-                    "\n\n【世界书 · 按本次问题命中的真实短评（仅这些可作事实依据）】\n"
+                    "\n\n【此刻想起的片段 · 真实短评，仅供你说话有依据，不要念出来】\n"
                     + "\n".join(lines)
                 )
+        else:
+            persona = f"{COMPANION}\n\n说话方式：{persona}"
+    else:
+        persona = f"{COMPANION}\n\n说话方式：{persona}"
 
     messages = [
         {"role": "system", "content": context + world_block},
         {"role": "system", "content": persona},
     ]
-    for turn in body.history[-12:]:
+    # 24 轮有界历史：够记住用户一开始的情绪，又不至于无限烧 token
+    for turn in body.history[-24:]:
         messages.append({"role": turn.role, "content": turn.content[:2000]})
     messages.append({"role": "user", "content": body.question})
 

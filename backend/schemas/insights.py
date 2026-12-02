@@ -510,4 +510,6 @@ class CharacterChatRequest(BaseModel):
     role: Literal["viewer", "critic", "maker", "incharacter", "actor"] = "viewer"
     character: str | None = Field(default=None, max_length=80)
     question: str = Field(..., min_length=1, max_length=500)
-    history: list[ChatTurn] = Field(default_factory=list, max_length=12)
+    # 疗愈式陪伴要「记得前面说过的话」：12 轮太短，常常聊到第三轮就忘了
+    # 用户一开始的情绪。放到 24 轮（约 48 条消息），再长就靠前端裁剪保内存。
+    history: list[ChatTurn] = Field(default_factory=list, max_length=24)

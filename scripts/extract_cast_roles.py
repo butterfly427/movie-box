@@ -28,7 +28,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 RAW_DIR = ROOT / "data_lake" / "raw" / "tmdb" / "movie"
 PROCESSED = ROOT / "data_lake" / "processed" / "movies.jsonl"
-MAX_ROLES = 6
+# 每部片保留的真实角色数：从 6 提到 24，让「角色墙」和详情页有足够多的
+# 片中人物可选。仍按 TMDB order 排序（主演在前），不额外联网、不编造角色。
+MAX_ROLES = 24
 
 # 这些不是「片中角色」，是不出演或以本人身份出现，模型扮演没有意义
 _SKIP = re.compile(

@@ -11,6 +11,7 @@ import AppHeader from './components/layout/AppHeader.vue'
 import AppFooter from './components/layout/AppFooter.vue'
 import ToastHost from './components/layout/ToastHost.vue'
 import BlindBox from './components/box/BlindBox.vue'
+import CharacterChat from './components/chat/CharacterChat.vue'
 import { auth } from './composables/useAuth'
 import { useHotkeys } from './composables/useHotkeys'
 
@@ -38,6 +39,8 @@ onMounted(() => auth.init())
     <AppFooter v-if="!hideFooter" />
     <!-- 盲盒挂在根上：导航、首页、检索页、混搭器都能唤起同一个弹窗 -->
     <BlindBox />
+    <!-- 角色陪伴挂在根上：详情页、导航、年鉴共用同一个抽屉 -->
+    <CharacterChat />
     <ToastHost />
   </div>
 </template>

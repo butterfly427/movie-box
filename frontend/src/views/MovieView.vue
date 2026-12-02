@@ -14,6 +14,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
 import { auth } from '../composables/useAuth'
 import { blindBox } from '../composables/useBlindBox'
+import { characterChat } from '../composables/useCharacterChat'
 import { toast } from '../composables/useToast'
 
 const route = useRoute()
@@ -230,6 +231,16 @@ function share() {
             <button class="btn btn--ghost" @click="blindBox.openBox(movie.genres_zh || [])">🎲 加入盲盒</button>
             <button class="btn btn--ghost" @click="share">🔗 分享</button>
           </div>
+
+          <!-- 角色陪伴主入口：锁定当前片，挑一位片中人物坐下来聊 -->
+          <button class="mv__talk" type="button" @click="characterChat.open(movie.movie_id)">
+            <span class="mv__talk-icon">💬</span>
+            <span class="mv__talk-text">
+              <b>和片中角色聊聊</b>
+              <small>挑一个人，说说话。TA 是这部片里真实存在的人物。</small>
+            </span>
+            <span class="mv__talk-arrow">›</span>
+          </button>
 
           <div class="mv__overview">
             <p :class="{ 'is-clamped': !overviewOpen }">{{ movie.overview || '（该片暂无简介）' }}</p>

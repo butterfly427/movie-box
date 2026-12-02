@@ -159,6 +159,22 @@
 }
 .btn-box:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(224, 155, 35, 0.45); }
 .btn-box--lg { padding: 14px 26px; font-size: 15px; }
+/* 角色陪伴常驻入口：和金色盲盒并排，但用更安静的棕金，避免抢视觉 */
+.btn-chat {
+  border: 1px solid rgba(255, 233, 190, 0.5);
+  border-radius: 999px;
+  padding: 8px 15px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #FFF3DC;
+  background: linear-gradient(135deg, rgba(139, 115, 85, 0.9), rgba(105, 105, 105, 0.85));
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.btn-chat:hover { transform: translateY(-2px); border-color: #F7C948; }
+@media (max-width: 1400px) { .app-header .btn-chat { padding: 8px 10px; font-size: 11.5px; } }
+@media (max-width: 900px) { .app-header .btn-chat { display: none; } }
 /* 顶栏空间紧张时（导航+搜索+登录都在一行）收缩金色按钮，不换行不遮挡 */
 @media (max-width: 1400px) {
   .app-header .btn-box { padding: 8px 13px; }
@@ -830,7 +846,29 @@
 .mv__score b { font-size: 24px; color: var(--brand); }
 .mv__people { font-size: 14px; color: var(--text-2); margin: 10px 0 14px; }
 .mv__people b { color: var(--text-main); }
-.mv__ops { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+.mv__ops { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+/* 角色陪伴入口：详情页主入口，暖纸色小卡，和操作按钮明显区分 */
+.mv__talk {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  margin-bottom: 18px; padding: 13px 16px; text-align: left;
+  border: 1px solid rgba(139, 115, 85, 0.35); border-radius: 12px;
+  background: linear-gradient(120deg, #FDF8ED, #F3E8D4);
+  color: #3E3021; cursor: pointer;
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.mv__talk:hover {
+  transform: translateY(-2px); border-color: #A0522D;
+  box-shadow: 0 8px 22px rgba(90, 68, 44, 0.14);
+}
+.mv__talk-icon {
+  flex: 0 0 36px; height: 36px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #8B4513, #A0522D); font-size: 17px;
+}
+.mv__talk-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mv__talk-text b { font-family: Georgia, 'Songti SC', serif; font-size: 15px; letter-spacing: .5px; }
+.mv__talk-text small { font-size: 11px; color: #8A7355; line-height: 1.5; }
+.mv__talk-arrow { margin-left: auto; font-size: 24px; color: #A0522D; }
 .mv__overview p { font-size: 14px; color: var(--text-2); line-height: 1.75; margin: 0; }
 .mv__overview p.is-clamped {
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;

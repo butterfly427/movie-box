@@ -16,6 +16,7 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { auth } from '../../composables/useAuth'
 import { blindBox } from '../../composables/useBlindBox'
+import { characterChat } from '../../composables/useCharacterChat'
 import GlobalSearch from './GlobalSearch.vue'
 
 const router = useRouter()
@@ -116,6 +117,7 @@ function avatarChar(name) {
       <GlobalSearch size="sm" class="app-header__search" />
 
       <button class="btn-box" @click="blindBox.openBox()">🎲 随便看看</button>
+      <button class="btn-chat" @click="characterChat.open()">💬 找角色聊聊</button>
 
       <div class="user-area" ref="root">
         <template v-if="isLoggedIn">

@@ -127,6 +127,8 @@ export const api = {
   characterStatus: () => request('/character/status'),
   // 片中人物卡（SillyTavern V3 格式，来自 TMDB 真实角色名）
   characterRoles: (movieId) => request(`/character/roles${qs({ movie_id: movieId })}`),
+  // 角色墙：跨片挑真实片中人物（导航入口用）
+  characterGallery: (limit = 60) => request(`/character/gallery${qs({ limit })}`),
   // 角色对谈：流式 SSE。onEvent 收到 {type: sources|delta|done|error}
   characterChat: async (body, onEvent, signal) => {
     const resp = await fetch(`${BASE}/character/chat`, {

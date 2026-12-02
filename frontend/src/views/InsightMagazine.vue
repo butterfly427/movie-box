@@ -52,9 +52,9 @@
           影片 <b><RollingNumber :value="data.trends?.total_movies || 0" :duration="1200" /></b> 部
         </span>
         <!-- 唯一入口：角色对谈抽屉。全书只此一个，书页本身不改版式 -->
-        <button type="button" class="book__talk-entry" aria-label="打开角色对谈" @click="talkOpen = true">
+        <button type="button" class="book__talk-entry" aria-label="找角色聊聊" @click="characterChat.open(ui.voicePick)">
           <span class="book__talk-dot" aria-hidden="true" />
-          角色对谈
+          找角色聊聊
         </button>
       </div>
     </header>
@@ -104,16 +104,6 @@
       </nav>
     </main>
 
-    <!-- ============ 角色对谈（唯一入口在报头，抽屉挂在书外） ============ -->
-    <CharacterChat
-      v-if="bookOpened"
-      :open="talkOpen"
-      :movies="data.movies"
-      :polarizing="data.polarizing?.items || []"
-      :voice-pick="ui.voicePick"
-      @close="talkOpen = false"
-    />
-
     <!-- ============ 页脚：真实影评流 ============ -->
     <footer class="book__stream">
       <div class="book__stream-label">读者来信 · 真实影评</div>
@@ -139,7 +129,7 @@ import FrontMatter from '../components/mag/pages/FrontMatter.vue'
 import ColophonPage from '../components/mag/pages/ColophonPage.vue'
 import MagChapterLeft from '../components/mag/MagChapterLeft.vue'
 import MagChapterRight from '../components/mag/MagChapterRight.vue'
-import CharacterChat from '../components/mag/CharacterChat.vue'
+import { characterChat } from '../composables/useCharacterChat'
 
 /* ---------- 篇章目录（第 k 章 = 页 2k 左 / 页 2k+1 右） ---------- */
 const CHAPTERS = [
@@ -287,13 +277,10 @@ function fitScale() {
   scale.value = Math.max(0.42, Math.min(1.12, w, h))
 }
 
-/* ---------- 角色对谈抽屉 ---------- */
-const talkOpen = ref(false)
-
 /* ---------- 键盘 ---------- */
 function onKey(e) {
-  // 抽屉打开时把键盘让给它（Esc 由抽屉自己处理），避免打字/选项触发翻页
-  if (talkOpen.value) return
+  // 全局角色抽屉打开时把键盘让给它（Esc 由抽屉自己处理），避免打字触发翻页
+  if (characterChat.visible.value) return
   if (!bookOpened.value) return
   if (e.key === 'ArrowRight') flipNext()
   else if (e.key === 'ArrowLeft') flipBack()
