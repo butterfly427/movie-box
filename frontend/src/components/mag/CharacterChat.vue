@@ -41,27 +41,34 @@
             </div>
           </div>
 
-          <!-- 第二层：角色（同一部片，三种视角） -->
+          <!-- 第二层：片中人物（TMDB 真实角色名，SillyTavern V3 角色卡） -->
           <div class="chat__roles">
-            <span class="chat__label">听谁说</span>
-            <div class="chat__role-tabs">
+            <span class="chat__label">
+              片中人物 · {{ roles.length ? `${roles.length} 位 / TMDB 真实演职员` : '正在翻演职员表…' }}
+            </span>
+            <div v-if="roles.length" class="chat__role-tabs">
               <button
-                v-for="r in ROLES"
-                :key="r.key"
+                v-for="r in roles"
+                :key="r.data.name"
                 type="button"
                 class="chat__role"
-                :class="{ 'is-on': role === r.key }"
-                @click="role = r.key"
+                :class="{ 'is-on': character === r.data.name }"
+                :title="`${r.data.name} · ${r.data.extensions.actor} 饰`"
+                @click="character = r.data.name"
               >
-                <b>{{ r.name }}</b><span>{{ r.desc }}</span>
+                <b>{{ r.data.name }}</b><span>{{ r.data.extensions.actor }} 饰</span>
               </button>
             </div>
+            <p v-else-if="triedRoles && !roles.length" class="chat__no-roles">
+              这部片没有可用的角色数据，换一部试试。
+            </p>
           </div>
 
           <!-- 第三层：对谈记录，每条回复都带溯源 -->
           <div ref="logEl" class="chat__log">
             <div class="chat__msg chat__msg--system">
-              <p>这里的每句话都引自真实影评，角色只负责把它念出来。选中一部片，问点什么。</p>
+              <p v-if="character">你现在在和「{{ character }}」对话。TA 的身份来自 TMDB 真实演职员表，说的话基于本片真实影评，不编造剧情。</p>
+              <p v-else>选一部片、挑一位片中人物，就能和 TA 聊几句。每句话都能追溯到真实影评。</p>
               <span class="chat__source">语料：{{ totalCorpus ? totalCorpus.toLocaleString() : '—' }} 条真实短评 · 逐句可核对</span>
             </div>
 
@@ -77,7 +84,7 @@
                 </blockquote>
               </div>
               <span v-if="m.roleName" class="chat__source">
-                {{ m.roleName }} · {{ m.mode === 'llm' ? '基于真实影评生成' : '引自真实影评' }}
+                {{ m.roleName }} · AI 扮演 · {{ m.mode === 'llm' ? '基于真实影评生成' : '引自真实影评' }}
               </span>
             </div>
 
@@ -94,10 +101,10 @@
               <button v-for="q in QUICK" :key="q" type="button" @click="send(q)">{{ q }}</button>
             </div>
             <form class="chat__form" @submit.prevent="send(draft)">
-              <input v-model="draft" type="text" maxlength="120" placeholder="问点什么，比如「大家为什么吵架」" aria-label="输入问题" />
-              <button type="submit" :disabled="!draft.trim() || !corpus.length">发送</button>
+              <input v-model="draft" type="text" maxlength="120" :placeholder="character ? `问问${character}，比如「你当时在想什么」` : '先选一位片中人物'" aria-label="输入问题" />
+              <button type="submit" :disabled="!draft.trim() || !corpus.length || !character">发送</button>
             </form>
-            <p class="chat__note">{{ chatMode === 'llm' ? '已接入大模型：只基于真实影评作答，可追问、有上下文。' : '当前为检索式对谈：只引用真实句子，不生成新剧情。' }}</p>
+            <p class="chat__note">{{ chatMode === 'llm' ? 'AI 扮演片中人物，只基于真实影评作答，可追问、记得你说过的话。' : '检索式对谈：只引用真实句子，不生成新剧情。' }}</p>
           </div>
         </section>
       </div>
@@ -144,13 +151,16 @@ const filmChoices = computed(() => {
 })
 
 const movieId = ref(null)
-const role = ref('viewer')
+const role = ref('incharacter')     // 片中人物模式；旧三视角仅作无角色片的兜底
+const character = ref(null)         // 当前片中角色名（TMDB character 字段原文）
+const roles = ref([])               // SillyTavern V3 角色卡列表
 const draft = ref('')
 const messages = ref([])
 const corpus = ref([])
 const movie = ref(null)
 const loading = ref(false)
 const tried = ref(false)
+const triedRoles = ref(false)
 const logEl = ref(null)
 const totalCorpus = ref(0)
 const chatMode = ref('local') // llm = 大模型流式；local = 检索式（无 Key 自动降级）
@@ -171,6 +181,12 @@ function reset() {
   if (abortCtl) { abortCtl.abort(); abortCtl = null }
   sending.value = false
 }
+/* 换角色 = 换人说话，清空对谈（记忆按角色隔离，不串台） */
+watch(character, () => {
+  messages.value = []
+  if (abortCtl) { abortCtl.abort(); abortCtl = null }
+  sending.value = false
+})
 
 /* 打开时：优先跟着书里已选中的分歧片，否则用分歧榜第一部 */
 watch(() => props.open, async (isOpen) => {
@@ -189,17 +205,28 @@ watch(() => props.open, async (isOpen) => {
 
 watch(movieId, async (id) => {
   reset()
+  roles.value = []
+  triedRoles.value = false
+  character.value = null
   if (!id) return
   loading.value = true
   movie.value = filmChoices.value.find((m) => m.movie_id === id)
     || props.movies.find((m) => m.movie_id === id)
     || null
+  // 角色卡与真实短评并行加载：角色来自 TMDB credits，语料来自 ES
+  const rolesReq = api.characterRoles(id)
+    .then((res) => { roles.value = res?.roles || [] })
+    .catch(() => { roles.value = [] })
+    .finally(() => { triedRoles.value = true })
+  const voicesReq = api.movieVoices(id, 16)
+    .then((res) => {
+      corpus.value = res?.items || []
+      totalCorpus.value = res?.stats?.total || corpus.value.length
+    })
+    .catch(() => { corpus.value = [] })
   try {
-    const res = await api.movieVoices(id, 16)
-    corpus.value = res?.items || []
-    totalCorpus.value = res?.stats?.total || corpus.value.length
-  } catch {
-    corpus.value = []
+    await Promise.all([rolesReq, voicesReq])
+    if (roles.value.length) character.value = roles.value[0].data.name
   } finally {
     tried.value = true
     loading.value = false
@@ -266,7 +293,7 @@ function clip(text, n = 110) {
 
 /* ---------- 大模型流式对谈：真实影评做 grounding，回复逐字出现 ---------- */
 async function sendLLM(q) {
-  const roleName = ROLES.find((r) => r.key === role.value)?.name
+  const roleName = character.value || ROLES.find((r) => r.key === role.value)?.name || '角色'
   messages.value.push({ from: 'user', text: q })
   messages.value.push({ from: 'role', text: '', quotes: [], roleName, mode: 'llm', streaming: true })
   // Vue3 响应式数组 push 的是代理，必须拿回代理引用再改，直接改原对象不会触发渲染
@@ -279,7 +306,7 @@ async function sendLLM(q) {
   let sourceList = []
   try {
     await api.characterChat(
-      { movie_id: movieId.value, role: role.value, question: q, history },
+      { movie_id: movieId.value, role: role.value, character: character.value, question: q, history },
       (ev) => {
         if (ev.type === 'sources') {
           sourceList = ev.items || []
@@ -352,16 +379,18 @@ function sendLocal(q) {
   }
 
   // 角色口吻只做串场，不添加任何剧情/评价事实
-  const intro = {
-    viewer: kind === 'why' ? '我看了两遍，吵的点大概是这些：' : '我说说我的感觉：',
-    critic: kind === 'why' ? '分歧集中在两处，原文比我有说服力：' : '摘一段当时的评价：',
-    maker: kind === 'plot' ? '故事梗概是这样写的：' : '资料里观众是这么反馈的：',
-  }[role.value]
+  const intro = character.value
+    ? (kind === 'why' ? '他们吵的点大概是这些：' : '关于这事，真实短评是这么说的：')
+    : {
+      viewer: kind === 'why' ? '我看了两遍，吵的点大概是这些：' : '我说说我的感觉：',
+      critic: kind === 'why' ? '分歧集中在两处，原文比我有说服力：' : '摘一段当时的评价：',
+      maker: kind === 'plot' ? '故事梗概是这样写的：' : '资料里观众是这么反馈的：',
+    }[role.value]
 
   messages.value.push({ from: 'user', text: q })
   if (picked.length) {
     messages.value.push({ from: 'role', text: intro, quotes: picked,
-      roleName: ROLES.find((r) => r.key === role.value)?.name })
+      roleName: character.value || ROLES.find((r) => r.key === role.value)?.name })
   } else {
     messages.value.push({ from: 'role', text: '这部片我暂时没有可引用的真实句子。', roleName: '角色' })
   }
@@ -372,7 +401,7 @@ function sendLocal(q) {
 function send(question) {
   const q = (question || '').trim()
   if (!q || sending.value) return
-  if (!movieId.value) return
+  if (!movieId.value || !character.value) return
   // 大模型需要真实语料做 grounding；没有语料时本地检索也不出东西，直接提示
   if (!corpus.value.length && !tried.value) return
   draft.value = ''
@@ -430,16 +459,18 @@ function scrollLog() {
 }
 .chat__film b { width: 58px; font-size: 9.5px; font-weight: 500; color: #5B4A36; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat__film i { font-size: 8px; font-style: normal; color: #A63030; }
-.chat__role-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.chat__role-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
 .chat__role {
+  flex: 0 0 auto; max-width: 150px;
   display: flex; flex-direction: column; gap: 3px; align-items: flex-start;
   padding: 8px 10px; border: 1px solid rgba(107, 78, 46, 0.3); border-radius: 3px;
   background: #FFFDF6; cursor: pointer; text-align: left;
   transition: border-color 0.18s ease, background 0.18s ease;
 }
 .chat__role:hover, .chat__role.is-on { border-color: #A63030; background: rgba(166, 48, 48, 0.06); }
-.chat__role b { font-family: Georgia, 'Songti SC', serif; font-size: 13px; color: #2A1F14; }
-.chat__role span { font-size: 9px; color: #9A8264; }
+.chat__role b { font-family: Georgia, 'Songti SC', serif; font-size: 13px; color: #2A1F14; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 128px; }
+.chat__role span { font-size: 9px; color: #9A8264; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 128px; }
+.chat__no-roles { margin: 2px 0 0; font-size: 11px; color: #9A8264; }
 .chat__log {
   flex: 1 1 auto; min-height: 0; overflow-y: auto;
   padding: 14px 18px; display: flex; flex-direction: column; gap: 12px;

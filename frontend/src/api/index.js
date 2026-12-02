@@ -125,6 +125,8 @@ export const api = {
   movieVoices: (id, size = 8) =>
     request(`/insights/movies/${encodeURIComponent(id)}/voices${qs({ size })}`),
   characterStatus: () => request('/character/status'),
+  // 片中人物卡（SillyTavern V3 格式，来自 TMDB 真实角色名）
+  characterRoles: (movieId) => request(`/character/roles${qs({ movie_id: movieId })}`),
   // 角色对谈：流式 SSE。onEvent 收到 {type: sources|delta|done|error}
   characterChat: async (body, onEvent, signal) => {
     const resp = await fetch(`${BASE}/character/chat`, {

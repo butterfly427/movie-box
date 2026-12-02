@@ -501,9 +501,13 @@ class ChatTurn(BaseModel):
 
 
 class CharacterChatRequest(BaseModel):
-    """角色对谈请求：影片 + 角色 + 当前问题 + 有限的历史轮次。"""
+    """角色对谈请求：影片 + 片中角色 + 说话方式 + 问题 + 有限历史。
+
+    character 为空时退回旧版「观众/影评人/创作侧」三视角模式，保证兼容。
+    """
 
     movie_id: str = Field(..., min_length=1, max_length=64)
-    role: Literal["viewer", "critic", "maker"] = "viewer"
+    role: Literal["viewer", "critic", "maker", "incharacter", "actor"] = "viewer"
+    character: str | None = Field(default=None, max_length=80)
     question: str = Field(..., min_length=1, max_length=500)
     history: list[ChatTurn] = Field(default_factory=list, max_length=12)

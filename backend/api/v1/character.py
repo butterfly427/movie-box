@@ -24,6 +24,7 @@ from fastapi.responses import StreamingResponse
 
 from backend.api.v1.errors import es_unavailable as _guard
 from backend.schemas.insights import CharacterChatRequest
+from backend.services.character_cards import build_world_info, list_roles
 from backend.services.search_service import SearchUnavailable, get_movie
 from common.es_client import get_es
 from common.settings import settings
@@ -35,6 +36,9 @@ ROLE_PROMPTS = {
     "viewer": "你是一位刚看完这部片的普通观众，说话口语、直接、带点个人情绪，像一个真实影迷在聊天。",
     "critic": "你是一位写影评的人，语气克制、有分析，习惯先给判断再说理由。",
     "maker": "你站在创作侧（导演/制作团队）的位置看待这部片，谈创作取向和观众反馈，但不替自己吹嘘。",
+    # 片中人物：两种说话方式，人设由角色卡提供，这里只定语气
+    "incharacter": "用第一人称扮演这位片中人物。短句、口语、有情绪，像本人在说话。",
+    "actor": "你是饰演这个角色的演员，从表演者角度谈角色，不编造片外经历。",
 }
 
 GROUNDING = """你在「电影盒子」的数据年鉴里陪读者聊天。铁律：
@@ -123,6 +127,24 @@ async def character_status():
     }
 
 
+@router.get("/roles", summary="角色对谈：一部片的真实片中人物卡（SillyTavern V3 格式）")
+async def character_roles(movie_id: str):
+    """返回该片 TMDB 演职员表里真实存在的角色卡，不编造、不翻译角色名。
+
+    每部片最多 6 个角色（按 TMDB 戏份顺序）。没有角色数据的片返回空列表，
+    前端据此提示换一部片，不伪造角色。
+    """
+    movie, cards = await list_roles(movie_id)
+    if movie is None:
+        raise HTTPException(status_code=404, detail=f"找不到 movie_id={movie_id} 的电影")
+    return {
+        "movie_id": movie_id,
+        "title": movie.title_zh or movie.title or movie.title_en or "",
+        "roles": cards,
+        "count": len(cards),
+    }
+
+
 @router.post("/chat", summary="角色对谈：基于真实影评的大模型流式对话")
 async def character_chat(body: CharacterChatRequest):
     if not _configured():
@@ -133,9 +155,38 @@ async def character_chat(body: CharacterChatRequest):
 
     context, sources = await _build_context(body.movie_id)
 
+    # 片中人物模式：拿真实角色卡的人设，并注入该片真实短评做世界书
+    persona = ROLE_PROMPTS.get(body.role, ROLE_PROMPTS["viewer"])
+    world_block = ""
+    if body.character:
+        movie, cards = await list_roles(body.movie_id)
+        card = next(
+            (c for c in cards if c["data"]["name"] == body.character),
+            None,
+        )
+        if card:
+            d = card["data"]
+            actor = d.get("extensions", {}).get("actor", "")
+            persona = (
+                f"{d['personality']}\n{d['scenario']}\n"
+                f"你饰演的角色是「{d['name']}」，演员是 {actor}。"
+                f"说话方式：{persona}"
+            )
+            # 世界书：按问题关键词从真实短评里挑，没命中就退回高信息量条目
+            lore = build_world_info(body.question, sources, max_items=5)
+            if lore:
+                lines = [
+                    f"[{i + 1}]（{x['topic']}，★{x.get('rating') or '—'}）{x['text']}"
+                    for i, x in enumerate(lore)
+                ]
+                world_block = (
+                    "\n\n【世界书 · 按本次问题命中的真实短评（仅这些可作事实依据）】\n"
+                    + "\n".join(lines)
+                )
+
     messages = [
-        {"role": "system", "content": context},
-        {"role": "system", "content": ROLE_PROMPTS.get(body.role, ROLE_PROMPTS["viewer"])},
+        {"role": "system", "content": context + world_block},
+        {"role": "system", "content": persona},
     ]
     for turn in body.history[-12:]:
         messages.append({"role": turn.role, "content": turn.content[:2000]})

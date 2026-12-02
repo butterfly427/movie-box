@@ -212,6 +212,17 @@ MOVIES_MAPPING: dict = {
         # ---- 人物 ----
         "director": _cn_text_kw(),
         "cast": _cn_text_kw(),
+        # 片中角色 ↔ 演员配对（角色对谈用）。必须 nested：
+        # object 数组会被 ES 打平，查「Sing 的演员」可能错配到别的角色。
+        # character 多为英文原名（TMDB 真实数据），演员名为中文。
+        "cast_roles": {
+            "type": "nested",
+            "properties": {
+                "name": _cn_text_kw(),       # 演员名
+                "character": _cn_text_kw(),  # 片中角色名
+                "order": {"type": "integer"},
+            },
+        },
         # ---- 评分 ----
         "vote_average": {"type": "float"},
         "vote_count": {"type": "integer"},
