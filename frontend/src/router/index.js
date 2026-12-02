@@ -92,15 +92,10 @@ const routes = [
     meta: { title: '项目说明' },
   },
   {
-    // 影评洞察 = 一本可以翻的杂志（2026-11-30 结构性改版）。
-    // 封面是目录跨页，点不同篇章翻到对应数据分析文章。
-    // 旧实现（走廊推门 + 3D 星系）已拆除：InsightHouse / house3d /
-    // GalaxyStage / GalaxyRoom 全部移除，不再是"展厅"空间。
-    // 深链 /screen?article=box|rank|flow|diverge 直达对应文章。
-    // 保留导航栏，只隐藏站点页脚（本页自带影评流页脚）。
+    // 影评洞察：四间数据展厅，由大厅进入各自的分析视图。
     path: '/screen',
     name: 'screen',
-    component: () => import('../views/InsightMagazine.vue'),
+    component: () => import('../views/UniverseScreen.vue'),
     meta: { title: '影评洞察', hideFooter: true },
   },
   {

@@ -112,6 +112,121 @@ body.u-body-lock .app-main > * { flex: 1; min-height: 0; }
   user-select: none;
 }
 
+/* 底层星尘（纯 CSS，不占 JS；3D 画布就绪后会被 canvas 覆盖）。
+   浅色版：白点改淡咖微点（否则白纸上白点不可见） */
+.dashboard-container::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(1.4px 1.4px at 12% 22%, rgba(122, 92, 48, 0.34), transparent 100%),
+    radial-gradient(1.2px 1.2px at 78% 16%, rgba(166, 124, 46, 0.34), transparent 100%),
+    radial-gradient(1px 1px at 34% 74%, rgba(122, 92, 48, 0.26), transparent 100%),
+    radial-gradient(1.6px 1.6px at 62% 58%, rgba(15, 118, 110, 0.3), transparent 100%),
+    radial-gradient(1px 1px at 88% 82%, rgba(122, 92, 48, 0.22), transparent 100%),
+    radial-gradient(1px 1px at 22% 46%, rgba(122, 92, 48, 0.2), transparent 100%),
+    radial-gradient(1.2px 1.2px at 48% 88%, rgba(194, 65, 12, 0.26), transparent 100%);
+  opacity: 0.75;
+  /* 星星闪烁（错峰 delay，避免整片一起呼吸像灯坏） */
+  animation: u-twinkle 5.5s ease-in-out infinite;
+}
+@keyframes u-twinkle {
+  0%, 100% { opacity: 0.75; }
+  50% { opacity: 0.4; }
+}
+
+/* ============================================================
+   2. 底层 3D 画布
+   ============================================================ */
+.three-canvas-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  /* 3D 场景要能接鼠标：底层自身接收事件 */
+  pointer-events: auto;
+  cursor: grab;
+}
+.three-canvas-layer:active { cursor: grabbing; }
+/* canvas 需抬到深空背板（z-index:0）之上：position:relative 才参与层叠 */
+.three-canvas-layer canvas { display: block; width: 100%; height: 100%; position: relative; z-index: 1; }
+
+/* 深空背板（用户 2026-10-19："星图看不清楚了，加一个背景保证正常显示"）：
+   整页浅色化后 renderer 透明，粒子直接被暖白底洗没。这里在画布下方垫一块
+   椭圆深空盘（星系本是盘形）——中心浓、边缘羽化融入页面，不抢主视觉。
+   z-index：背板 0 / canvas 1（canvas 需 position:relative 才能压过背板） */
+.galaxy-bg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(62%, 900px);
+  height: 72%;
+  border-radius: 50%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    /* 盘内细星点（白点在深底上才显） */
+    radial-gradient(1.2px 1.2px at 18% 24%, rgba(255, 255, 255, 0.55), transparent 100%),
+    radial-gradient(1px 1px at 72% 18%, rgba(255, 255, 255, 0.45), transparent 100%),
+    radial-gradient(1.4px 1.4px at 44% 66%, rgba(255, 255, 255, 0.4), transparent 100%),
+    radial-gradient(1px 1px at 84% 62%, rgba(255, 255, 255, 0.5), transparent 100%),
+    radial-gradient(1.2px 1.2px at 30% 78%, rgba(255, 255, 255, 0.35), transparent 100%),
+    radial-gradient(1px 1px at 60% 36%, rgba(255, 255, 255, 0.4), transparent 100%),
+    radial-gradient(1px 1px at 88% 34%, rgba(255, 255, 255, 0.35), transparent 100%),
+    radial-gradient(1.3px 1.3px at 12% 52%, rgba(255, 255, 255, 0.3), transparent 100%),
+    /* 深空盘：中心浓、边缘羽化 */
+    radial-gradient(ellipse at 50% 50%,
+      rgba(22, 32, 60, 0.96) 0%,
+      rgba(20, 29, 55, 0.93) 42%,
+      rgba(18, 26, 50, 0.8) 62%,
+      rgba(16, 24, 46, 0.46) 78%,
+      rgba(16, 24, 46, 0) 92%);
+  box-shadow: inset 0 0 90px rgba(74, 127, 181, 0.16);
+}
+/* 一圈极淡的金色观测环：暗示"这是一块夜空取景框"，而非贴上去的圆纸片 */
+.galaxy-bg::after {
+  content: '';
+  position: absolute;
+  inset: 5%;
+  border-radius: 50%;
+  border: 1px solid rgba(201, 169, 110, 0.14);
+}
+
+/* 3D 就绪前的占位视觉：中央核心辉光 + 地平线 */
+.canvas-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.canvas-placeholder__core {
+  width: min(46vw, 620px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%,
+      rgba(201, 169, 110, 0.20) 0%,
+      rgba(201, 169, 110, 0.09) 26%,
+      rgba(74, 127, 181, 0.06) 48%,
+      transparent 68%);
+  filter: blur(6px);
+  animation: u-core-breathe 7s ease-in-out infinite;
+}
+@keyframes u-core-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.85; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+.canvas-placeholder__tag {
+  position: absolute;
+  bottom: 22%;
+  font-family: var(--u-font-tech);
+  font-size: 11px;
+  letter-spacing: 3px;
+  color: rgba(125, 107, 82, 0.85);
+  text-transform: uppercase;
+}
+
 /* ============================================================
    3. 上层 HUD
    ============================================================ */
@@ -1019,10 +1134,10 @@ body.u-body-lock .app-main > * { flex: 1; min-height: 0; }
    不支持 IntersectionObserver 时由 JS 直接 is-in；减弱动效偏好下恒可见。 */
 .u-reveal {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateY(28px);
   transition:
-    opacity .42s cubic-bezier(.2, .8, .2, 1) var(--d, 0s),
-    transform .42s cubic-bezier(.2, .8, .2, 1) var(--d, 0s);
+    opacity .6s cubic-bezier(.16, .84, .44, 1) var(--d, 0s),
+    transform .6s cubic-bezier(.16, .84, .44, 1) var(--d, 0s);
 }
 .u-reveal.is-in { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) {
@@ -1116,10 +1231,21 @@ body.u-body-lock .app-main > * { flex: 1; min-height: 0; }
     inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
-/* ---- 3. 2026-11-30：删除 progressive blur ----
-   用户反馈"动画太丑、太生硬"。blur(10px)→blur(0) 的"从模糊到清晰"在
-   的长页上像没加载完，且 filter 长期制造 containing block。
-   现在 .u-reveal 只有上面的 8px 淡入；is-settled 作为脚本钩子保留。 */
+/* ---- 3. progressive blur reveal：itomdev 招牌「从模糊到清晰」 ----
+   叠加在原有 opacity/translate 之上，揭完后 JS 加 is-settled 把 filter 归零，
+   避免 filter 长期制造 containing block 影响卡片内绝对定位元素。 */
+.u-reveal {
+  filter: blur(10px);
+  transition:
+    opacity .72s cubic-bezier(.16, .84, .44, 1) var(--d, 0s),
+    transform .72s cubic-bezier(.16, .84, .44, 1) var(--d, 0s),
+    filter .72s cubic-bezier(.16, .84, .44, 1) var(--d, 0s);
+}
+.u-reveal.is-in { filter: blur(0); }
+.u-reveal.is-settled { filter: none; }
+@media (prefers-reduced-motion: reduce) {
+  .u-reveal { filter: none !important; transition: none; }
+}
 
 /* ---- 4. 板块之间的呼吸：章节标题上下再留白，主图与副栏拉开距离 ---- */
 .dashboard-container.is-scroll .stage-panel__inner .room-section { margin: 34px 0 18px; }
