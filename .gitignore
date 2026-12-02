@@ -46,6 +46,8 @@ data_lake/interim/*
 !data_lake/interim/douban_nowplaying.jsonl
 !data_lake/interim/tmdb_videos.jsonl
 !data_lake/**/.gitkeep
+# 图片预热脚本的本地暂存（43MB，可重下；运行态缓存在容器里）
+data_lake/cache/warm_tmp/
 
 # ---------- 前端 ----------
 node_modules/

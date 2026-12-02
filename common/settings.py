@@ -102,7 +102,8 @@ class Settings(BaseSettings):
     llm_base_url: str = ""
     llm_api_key: str = ""
     llm_model: str = ""
-    llm_temperature: float = 0.7
+    # 角色扮演需要更活的语气；0.7 容易退回通用客服腔（实测）.env 可覆盖
+    llm_temperature: float = 0.85
     llm_max_tokens: int = 500
     llm_timeout_seconds: float = 40.0
 

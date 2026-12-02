@@ -169,6 +169,7 @@ def _to_movie_hit(hit: dict) -> MovieHit:
         director=src.get("director"),
         cast=src.get("cast") or [],
         overview=src.get("overview"),
+        tagline=src.get("tagline"),
         poster_url=rewrite_poster_url(src.get("poster_url")),
         countries=src.get("production_countries") or [],
         languages=src.get("spoken_languages") or [],

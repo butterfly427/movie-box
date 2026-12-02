@@ -137,6 +137,7 @@ class MovieHit(BaseModel):
     director: str | None = None
     cast: list[str] = Field(default_factory=list)
     overview: str | None = None
+    tagline: str | None = None       # TMDB 官方宣传语（角色陪伴的场景气氛用）
     poster_url: str | None = None
     countries: list[str] = Field(default_factory=list)
     languages: list[str] = Field(default_factory=list)

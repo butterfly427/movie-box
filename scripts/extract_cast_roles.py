@@ -12,7 +12,7 @@
   - 空 / 纯 self / archive footage / uncredited / (voice) 等元信息
   - 去掉 (voice) / (archive footage) 后缀，保留角色主名
   - 至少 2 个字符，剔除纯数字和分隔符
-  - 每部片最多 6 个角色（按 TMDB order，够用且控制上下文）
+  - 每部片最多 24 个角色（按 TMDB order，主演在前，够用且控制上下文）
 
 用法：
   python scripts/extract_cast_roles.py            # 写回 processed/movies.jsonl
@@ -59,7 +59,11 @@ def _clean_character(raw: str) -> str:
 
 
 def extract_roles(tmdb_id: str | int | None) -> list[dict]:
-    """读单片 raw TMDB，返回 [{name(演员), character(角色), order}]。"""
+    """读单片 raw TMDB，返回 [{name(演员), character(角色), order, profile_path}]。
+
+    profile_path 是 TMDB 官方演员头像（image.tmdb.org 上的相对路径），
+    前端角色卡直接展示真实演员照片 —— 比纯文字 pills 更像「人在陪你聊」。
+    """
     if not tmdb_id:
         return []
     path = RAW_DIR / f"{tmdb_id}.json"
@@ -84,11 +88,14 @@ def extract_roles(tmdb_id: str | int | None) -> list[dict]:
             continue
         seen.add(key)
         raw_order = c.get("order")
+        profile = str(c.get("profile_path") or "").strip()
         out.append({
             "name": actor,
             "character": character,
             # order=0 是主演，不能用 `or 99`（0 是假值会变 99）
             "order": int(raw_order) if isinstance(raw_order, int) else 99,
+            # 只有 TMDB 相对路径才收，避免脏数据混进 ES
+            "profile_path": profile if profile.startswith("/") and profile.endswith((".jpg", ".png", ".webp")) else "",
         })
         if len(out) >= MAX_ROLES:
             break

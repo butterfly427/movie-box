@@ -221,6 +221,7 @@ MOVIES_MAPPING: dict = {
                 "name": _cn_text_kw(),       # 演员名
                 "character": _cn_text_kw(),  # 片中角色名
                 "order": {"type": "integer"},
+                "profile_path": _kw(),       # TMDB 官方演员头像相对路径（角色卡展示）
             },
         },
         # ---- 评分 ----

@@ -43,6 +43,13 @@ _SPEAK_STYLES: dict[str, str] = {
 
 # 世界书：问题关键词 → 该关键词相关的真实短评。
 # 复用 SillyTavern World Info 的「 scan_depth + token_budget + 关键词命中」思路。
+def _photo_url(profile_path: str | None) -> str | None:
+    """TMDB 演员头像相对路径 → 本地图片代理地址（回退到占位图由代理负责）。"""
+    if not profile_path or not str(profile_path).startswith("/"):
+        return None
+    return rewrite_poster_url(f"https://image.tmdb.org/t/p/w342{profile_path}")
+
+
 _LORE_TOPICS: list[tuple[str, tuple[str, ...]]] = [
     ("结局", ("结局", "结尾", "最后", "ending", "end")),
     ("演技", ("演", "表演", "演员", "演技", "act", "performance")),
@@ -54,7 +61,8 @@ _LORE_TOPICS: list[tuple[str, tuple[str, ...]]] = [
 ]
 
 
-def _role_card(character: str, actor: str, order: int, movie: Any) -> dict:
+def _role_card(character: str, actor: str, order: int, movie: Any,
+               profile_path: str = "") -> dict:
     """生成一张 SillyTavern V3 风格的角色卡（只含说话方式，不含事实）。"""
     title = movie.title_zh or movie.title or movie.title_en or "这部片"
     # description 只描述身份来源，绝不编造人物生平
@@ -64,11 +72,18 @@ def _role_card(character: str, actor: str, order: int, movie: Any) -> dict:
     )
     # 角色卡只写「怎么陪人说话」，不写角色经历 —— 疗愈感来自语气和倾听，
     # 不是靠编一段身世。事实边界仍然守住：没写进资料的就不说。
+    tagline = re.sub(r"\s+", " ", str(getattr(movie, "tagline", "") or "")).strip()[:80]
+    persona_hint = (
+        f"身份线索：TMDB 演职员表里排第 {order} 位"
+        f"（{'主要角色' if isinstance(order, int) and order <= 2 else '配角'}）。"
+        + (f"这部片的宣传语是「{tagline}」——那是气氛参考，不是台词，不要照念。" if tagline else "")
+    )
     personality = (
-        f"你是《{title}》里的 {character}。说话简短、温和，愿意听人讲心事；"
-        "先接住对方的情绪，再顺着话问一句具体的，不分析、不说教。"
-        "可以有自己的小脾气和幽默，但不油腻、不表演。"
-        "关于这部片的具体事实只说资料和真实短评里提到的，没写的就说不知道。"
+        f"你是《{title}》里的 {character}（由 {actor} 饰演）。{persona_hint}"
+        "说话像这个人本人：语气、用词、态度跟着角色在片里的样子走，不要千篇一律地温柔。"
+        "愿意听人讲心事：先接住情绪，再顺着话问一句具体的，不分析、不说教。"
+        "你熟悉这部电影，可以自然带出你确信属于这个角色的经典台词；"
+        "拿不准是不是原句就用自己的话说，不要生造冷僻台词或编剧情。"
     )
     return {
         "spec": "chara_card_v3",
@@ -79,6 +94,7 @@ def _role_card(character: str, actor: str, order: int, movie: Any) -> dict:
             "personality": personality,
             "scenario": f"有人翻到《{title}》，想和片中的 {character} 说说话。夜色很安静，你们慢慢聊。",
             "first_mes": f"我是 {character}。你来了——今天过得怎么样？",
+            "profile_url": _photo_url(profile_path),   # TMDB 官方演员头像（真实照片）
             "mes_example": "",
             "creator": "电影盒子 · 数据年鉴",
             "character_version": "1.0",
@@ -113,7 +129,10 @@ async def list_roles(movie_id: str) -> tuple[Any, list[dict]]:
         actor = str(r.get("name") or "").strip()
         if not character or not actor:
             continue
-        cards.append(_role_card(character, actor, int(r.get("order") or 99), movie))
+        cards.append(_role_card(
+            character, actor, int(r.get("order") or 99), movie,
+            profile_path=str(r.get("profile_path") or ""),
+        ))
     # 24 个真实角色：详情页能挑到配角，角色墙也有足够密度（上游已限 MAX_ROLES=24）
     return movie, cards[:24]
 
@@ -199,7 +218,11 @@ async def list_gallery(limit: int = 60) -> tuple[int, list[dict]]:
             character = str(r.get("character") or "").strip()
             actor = str(r.get("name") or "").strip()
             if character and actor:
-                roles.append({"character": character, "actor": actor})
+                roles.append({
+                    "character": character,
+                    "actor": actor,
+                    "profile_url": _photo_url(r.get("profile_path")),
+                })
         if not roles:
             continue
         items.append({
